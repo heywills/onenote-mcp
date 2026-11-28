@@ -25,12 +25,20 @@ public sealed class Sections(IOneNoteClient oneNote)
 {
     private static readonly char[] BadNameChars = ['\\', '/', ':', '*', '?', '"', '<', '>', '|', '#'];
 
+    private const string RecycleBinFolder = "OneNote_RecycleBin";
+
     /// <param name="group">Create a section group, not a section</param>
     public CreatedNode Create(string parentId, string name, bool group)
     {
         name = CheckName(name);
         var parent = XElement.Parse(oneNote.GetHierarchy(parentId, HierarchyScope.hsSections));
         CheckParent(parent);
+
+        // OneNote keeps its Recycle Bin in a folder by this name
+        if (group && string.Equals(name, RecycleBinFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new McpException($"\"{RecycleBinFolder}\" is the Recycle Bin's folder name");
+        }
 
         var kind = group ? "SectionGroup" : "Section";
         if (parent.Elements(One + kind).FirstOrDefault(e => HasName(e, name)) is { } existing)
@@ -77,7 +85,7 @@ public sealed class Sections(IOneNoteClient oneNote)
 
         if (name.IndexOfAny(BadNameChars) >= 0 || name.Any(char.IsControl))
         {
-            throw new McpException($"name can't contain {string.Join(" ", BadNameChars)}");
+            throw new McpException($"name can't contain {string.Join(" ", BadNameChars)} or control characters");
         }
 
         // Windows drops a trailing period from file names

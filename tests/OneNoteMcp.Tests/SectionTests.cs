@@ -19,6 +19,7 @@ public sealed class SectionTests
               <one:Section name="Oldest" ID="s4" path="https://x.test/N/Archive/Older/Oldest.one"/>
             </one:SectionGroup>
           </one:SectionGroup>
+          <one:SectionGroup name="Empty" ID="g4" path="https://x.test/N/Empty/"/>
           <one:SectionGroup name="OneNote_RecycleBin" ID="bin" path="https://x.test/N/OneNote_RecycleBin/" isRecycleBin="true">
             <one:Section name="Deleted Pages" ID="dp" isInRecycleBin="true" isDeletedPages="true"/>
             <one:Section name="Gone" ID="s5" isInRecycleBin="true"/>
@@ -66,13 +67,16 @@ public sealed class SectionTests
     [InlineData("nb", "notes", false, "Section \"Notes\" already exists there: s1")]
     [InlineData("nb", "Filed", false, "Section \"Shown\" already exists there: s2")]
     [InlineData("nb", "archive", true, "Section group \"Archive\" already exists there: g1")]
-    [InlineData("nb", "OneNote_RecycleBin", true, "Section group \"OneNote_RecycleBin\" already exists there: bin")]
+    [InlineData("nb", "OneNote_RecycleBin", true, "\"OneNote_RecycleBin\" is the Recycle Bin's folder name")]
+    // A notebook with no Recycle Bin yet, or a group
+    [InlineData("g1", "onenote_recyclebin", true, "\"OneNote_RecycleBin\" is the Recycle Bin's folder name")]
     [InlineData("s1", "New", false, "parentId must be a notebook or section group, not a Section")]
     [InlineData("bin", "New", false, "Can't create in the Recycle Bin")]
     [InlineData("nb", " ", false, "name is empty")]
-    [InlineData("nb", "a/b", false, "name can't contain \\ / : * ? \" < > | #")]
-    [InlineData("nb", "a\\b", true, "name can't contain \\ / : * ? \" < > | #")]
-    [InlineData("nb", "a#b", false, "name can't contain \\ / : * ? \" < > | #")]
+    [InlineData("nb", "a/b", false, "name can't contain \\ / : * ? \" < > | # or control characters")]
+    [InlineData("nb", "a\\b", true, "name can't contain \\ / : * ? \" < > | # or control characters")]
+    [InlineData("nb", "a#b", false, "name can't contain \\ / : * ? \" < > | # or control characters")]
+    [InlineData("nb", "a\tb", false, "name can't contain \\ / : * ? \" < > | # or control characters")]
     [InlineData("nb", "a.", false, "name can't end with a period")]
     [InlineData(" ", "New", false, "parentId is empty")]
     public void RefusesABadCreate(string parentId, string name, bool group, string error)
@@ -105,6 +109,15 @@ public sealed class SectionTests
 
         Assert.Equal(2, result.GetProperty("sections").GetInt32());
         Assert.Equal([("g1", false)], _oneNote.Deleted);
+    }
+
+    [Fact]
+    public void DeletesAnEmptySectionGroup()
+    {
+        var result = JsonDocument.Parse(_tools.DeleteSectionGroup("g4")).RootElement;
+
+        Assert.Equal("deleted, it had no sections", result.GetProperty("status").GetString());
+        Assert.Equal([("g4", false)], _oneNote.Deleted);
     }
 
     [Theory]

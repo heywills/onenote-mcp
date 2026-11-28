@@ -40,7 +40,7 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
 
     private const string MaxResultsDescription = "Most results to return";
 
-    private const string SectionNameDescription = """The name. Can't contain \ / : * ? " < > | or #, or end with a period.""";
+    private const string SectionNameDescription = """The name. Can't contain control characters or \ / : * ? " < > | #, or end with a period.""";
 
     private const string InlineDescription = "Return the content in the response instead of saving a file. Don't pass outputPath with it.";
 
@@ -491,7 +491,9 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
     public string DeleteSectionGroup([Description("The section group ID, from onenote_get_notebook_tree")] string sectionGroupId)
     {
         var deleted = new Sections(oneNote).Delete(Required(sectionGroupId, nameof(sectionGroupId)), group: true);
-        return ToJson(new { Status = "moved to the Recycle Bin", deleted.Name, deleted.Sections });
+        // A group with no sections leaves nothing in the Recycle Bin
+        var status = deleted.Sections == 0 ? "deleted, it had no sections" : "moved to the Recycle Bin";
+        return ToJson(new { Status = status, deleted.Name, deleted.Sections });
     }
 
     private static string Required(string? value, string name) =>
