@@ -15,7 +15,7 @@ public sealed record PageAppend(string Status, string PageId, string Title, stri
 /// </summary>
 /// <remarks>
 /// - Joining re-sends the bottom outline, so it passes the page's last-modified time: OneNote refuses it if the page changed since the read.
-/// - When OneNote refuses the joined outline, the content goes in a new outline, which changes nothing else. A refused update changes nothing.
+/// - When OneNote refuses the joined outline, which changes nothing, the content goes in a new outline.
 /// </remarks>
 public sealed class PageAppender(IOneNoteClient oneNote)
 {
@@ -72,7 +72,7 @@ public sealed class PageAppender(IOneNoteClient oneNote)
     }
 
     /// <summary>The page's <c>lastModifiedTime</c> in UTC, or default when it has none.</summary>
-    private static DateTime LastModified(XElement page) =>
+    public static DateTime LastModified(XElement page) =>
         DateTime.TryParse((string?)page.Attribute("lastModifiedTime"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)
             ? time : default;
 }

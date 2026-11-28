@@ -119,7 +119,7 @@ These stay links, and the result counts both:
 ### Appending to pages
 
 `onenote_append_to_page` adds Markdown or HTML to the bottom of a page, keeping its ID. It takes the body inline or from `inputPath`, with images as the create tools take them.
-- The content joins the end of the outline that reaches furthest down the page. That outline is re-sent as read, guarded by the page's last-modified time. Edits through the COM API, including this server's, don't move that time, so the guard can't catch them.
+- The content joins the end of the outline that reaches furthest down the page. That outline is re-sent as read, guarded by the page's last-modified time. Edits through the COM API, including this server's, don't move that time, so the guard can't catch them. The time is in whole seconds, so it can miss an edit in the same second as the read.
 - It goes in a new outline below instead when something else on the page reaches lower, when that outline holds something unsafe to re-send, such as an attached file or ink, or when OneNote refuses it. The result's `placed` says which.
 - Margin notes in HTML flatten into the content.
 

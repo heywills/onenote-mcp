@@ -295,17 +295,29 @@ public class LiveTests
     [LiveFact]
     public void RefusesAnUpdateWithAStaleTime()
     {
+        // Tried twice: a background change, such as sync, between the read and the updates refuses both
         WithCreated(_tools.CreatePageFromMarkdown(SectionId(), "Main text", "Live stale time test (deleting now)"), pageId =>
+            Assert.True(RefusesOnlyTheStaleTime(pageId) || RefusesOnlyTheStaleTime(pageId)));
+
+        bool RefusesOnlyTheStaleTime(string pageId)
         {
             var one = Hierarchy.One;
             var page = XElement.Parse(_client.GetPageContent(pageId));
-            var read = DateTime.Parse((string)page.Attribute("lastModifiedTime")!, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal);
+            var read = PageAppender.LastModified(page);
             var update = new XElement(one + "Page", page.Attribute("ID"), page.Element(one + "Outline")).ToString();
 
             var refused = Assert.Throws<McpException>(() => _client.UpdatePageContent(update, read.AddSeconds(-1)));
             Assert.Equal(0x80042010, (uint)refused.InnerException!.HResult);
-            _client.UpdatePageContent(update, read);
-        });
+            try
+            {
+                _client.UpdatePageContent(update, read);
+                return true;
+            }
+            catch (McpException e) when ((uint)e.InnerException!.HResult == 0x80042010)
+            {
+                return false;
+            }
+        }
     }
 
     /// <summary>An attached file isn't re-sent: the content goes in a new outline below it.</summary>
