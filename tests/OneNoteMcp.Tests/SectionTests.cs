@@ -90,9 +90,9 @@ public sealed class SectionTests
     [Fact]
     public void RefusesAnExistingSectionTheNameCheckMissed()
     {
-        _oneNote.Open = (_, _, _) => "s3";
+        _oneNote.Open = (_, _, _) => "s1";
 
-        Assert.Equal("Section \"Old\" already exists there: s3", Assert.Throws<McpException>(() => _tools.CreateSectionGroup("nb", "New")).Message);
+        Assert.Equal("Section \"Notes\" already exists there: s1", Assert.Throws<McpException>(() => _tools.CreateSection("nb", "New")).Message);
     }
 
     [Fact]
