@@ -291,6 +291,23 @@ public class LiveTests
         });
     }
 
+    /// <summary>OneNote refuses an update whose last-modified time is older than the page's, so the append guard works in this time zone.</summary>
+    [LiveFact]
+    public void RefusesAnUpdateWithAStaleTime()
+    {
+        WithCreated(_tools.CreatePageFromMarkdown(SectionId(), "Main text", "Live stale time test (deleting now)"), pageId =>
+        {
+            var one = Hierarchy.One;
+            var page = XElement.Parse(_client.GetPageContent(pageId));
+            var read = DateTime.Parse((string)page.Attribute("lastModifiedTime")!, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal);
+            var update = new XElement(one + "Page", page.Attribute("ID"), page.Element(one + "Outline")).ToString();
+
+            var refused = Assert.Throws<McpException>(() => _client.UpdatePageContent(update, read.AddSeconds(-1)));
+            Assert.Equal(0x80042010, (uint)refused.InnerException!.HResult);
+            _client.UpdatePageContent(update, read);
+        });
+    }
+
     /// <summary>An attached file isn't re-sent: the content goes in a new outline below it.</summary>
     [LiveFact]
     public void AppendsANewOutlineBelowAnAttachedFile()

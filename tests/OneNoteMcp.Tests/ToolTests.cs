@@ -356,11 +356,24 @@ public sealed class ToolTests : IDisposable
         Assert.Equal(new DateTime(2026, 11, 28, 6, 2, 35, DateTimeKind.Utc), Assert.Single(_oneNote.UpdateTimes));
     }
 
-    /// <summary>Fails the joined update with a OneNote error, as <see cref="OneNoteClient"/> reports it.</summary>
+    [Fact]
+    public void AppendsANewOutlineWhenThePageHasNoLastModifiedTime()
+    {
+        AppendablePage();
+        _oneNote.PageContent = Only("page", AppendPage.Replace("lastModifiedTime=\"2026-11-28T06:02:35.000Z\"", ""));
+
+        var result = JsonDocument.Parse(_tools.AppendToPage("page", "New")).RootElement;
+
+        Assert.Equal("new outline at the bottom", result.GetProperty("placed").GetString());
+        Assert.Null(XElement.Parse(Assert.Single(_oneNote.Updated)).Element(XName.Get("Outline", FakeOneNote.Ns))!.Attribute("objectID"));
+    }
+
+    /// <summary>Fails the joined update with a OneNote error, as <see cref="OneNoteClient"/> reports it, after the outline grew to 200 pt.</summary>
     private void FailJoin(uint hresult) => _oneNote.Update = xml =>
     {
         if (xml.Contains("objectID=\"main\""))
         {
+            _oneNote.PageContent = Only("page", AppendPage.Replace("height=\"100\"", "height=\"200\""));
             throw new McpException(OneNoteErrors.Describe((int)hresult), new System.Runtime.InteropServices.COMException("x", (int)hresult));
         }
     };
@@ -379,7 +392,8 @@ public sealed class ToolTests : IDisposable
         Assert.Equal(2, _oneNote.Updated.Count);
         var outline = XElement.Parse(_oneNote.Updated[1]).Element(XName.Get("Outline", FakeOneNote.Ns))!;
         Assert.Null(outline.Attribute("objectID"));
-        Assert.Equal("200", outline.Element(XName.Get("Position", FakeOneNote.Ns))!.Attribute("y")!.Value);
+        // Placed below the outline as it is now, not as first read
+        Assert.Equal("300", outline.Element(XName.Get("Position", FakeOneNote.Ns))!.Attribute("y")!.Value);
         // A new outline overwrites nothing, so it needs no guard
         Assert.Equal(default, _oneNote.UpdateTimes[1]);
     }

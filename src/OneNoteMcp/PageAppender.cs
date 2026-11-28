@@ -38,10 +38,13 @@ public sealed class PageAppender(IOneNoteClient oneNote)
         }
 
         var page = XElement.Parse(oneNote.GetPageContent(pageId));
-        var append = PageAppends.Build(page, html, join: true, fromMarkdown, loadImage);
-        if (append.Joined && !TryJoin(append.Update, LastModified(page)))
+        var lastModified = LastModified(page);
+        // Without the time, a re-sent outline could overwrite an edit made since the read
+        var append = PageAppends.Build(page, html, join: lastModified != default, fromMarkdown, loadImage);
+        if (append.Joined && !TryJoin(append.Update, lastModified))
         {
-            append = PageAppends.Build(page, html, join: false, fromMarkdown, loadImage);
+            // The page may have changed, so place the new outline by what's there now
+            append = PageAppends.Build(XElement.Parse(oneNote.GetPageContent(pageId)), html, join: false, fromMarkdown, loadImage);
         }
 
         if (!append.Joined)
@@ -68,7 +71,7 @@ public sealed class PageAppender(IOneNoteClient oneNote)
         }
     }
 
-    /// <summary>The page's <c>lastModifiedTime</c> in UTC, or no check when it has none.</summary>
+    /// <summary>The page's <c>lastModifiedTime</c> in UTC, or default when it has none.</summary>
     private static DateTime LastModified(XElement page) =>
         DateTime.TryParse((string?)page.Attribute("lastModifiedTime"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)
             ? time : default;
