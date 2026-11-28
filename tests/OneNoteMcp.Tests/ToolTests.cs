@@ -328,7 +328,7 @@ public sealed class ToolTests : IDisposable
 
     /// <summary>A page with one outline, as OneNote reads it.</summary>
     private const string AppendPage = $"""
-        <one:Page xmlns:one="{FakeOneNote.Ns}" ID="page" name="P">
+        <one:Page xmlns:one="{FakeOneNote.Ns}" ID="page" name="P" lastModifiedTime="2026-11-28T06:02:35.000Z">
           <one:Title><one:OE><one:T><![CDATA[P]]></one:T></one:OE></one:Title>
           <one:Outline objectID="main"><one:Position x="36" y="80" z="0"/><one:Size width="300" height="100"/>
             <one:OEChildren><one:OE objectID="oe"><one:T><![CDATA[Old]]></one:T></one:OE></one:OEChildren></one:Outline>
@@ -352,19 +352,26 @@ public sealed class ToolTests : IDisposable
         Assert.Equal("end of the bottom outline", result.GetProperty("placed").GetString());
         var update = XElement.Parse(Assert.Single(_oneNote.Updated));
         Assert.Equal(["Old", "New task"], update.Descendants(XName.Get("T", FakeOneNote.Ns)).Select(t => t.Value));
+        // Guarded by the page's last-modified time, in UTC
+        Assert.Equal(new DateTime(2026, 11, 28, 6, 2, 35, DateTimeKind.Utc), Assert.Single(_oneNote.UpdateTimes));
     }
 
-    [Fact]
-    public void AppendsANewOutlineWhenOneNoteRefusesTheJoinedOne()
+    /// <summary>Fails the joined update with a OneNote error, as <see cref="OneNoteClient"/> reports it.</summary>
+    private void FailJoin(uint hresult) => _oneNote.Update = xml =>
+    {
+        if (xml.Contains("objectID=\"main\""))
+        {
+            throw new McpException(OneNoteErrors.Describe((int)hresult), new System.Runtime.InteropServices.COMException("x", (int)hresult));
+        }
+    };
+
+    [Theory]
+    [InlineData(0x80042001u)]
+    [InlineData(0x80042010u)]
+    public void AppendsANewOutlineWhenOneNoteRefusesTheJoinedOne(uint hresult)
     {
         AppendablePage();
-        _oneNote.Update = xml =>
-        {
-            if (xml.Contains("objectID=\"main\""))
-            {
-                throw new McpException("The XML is invalid");
-            }
-        };
+        FailJoin(hresult);
 
         var result = JsonDocument.Parse(_tools.AppendToPage("page", "<p>New</p>", format: "html")).RootElement;
 
@@ -373,6 +380,18 @@ public sealed class ToolTests : IDisposable
         var outline = XElement.Parse(_oneNote.Updated[1]).Element(XName.Get("Outline", FakeOneNote.Ns))!;
         Assert.Null(outline.Attribute("objectID"));
         Assert.Equal("200", outline.Element(XName.Get("Position", FakeOneNote.Ns))!.Attribute("y")!.Value);
+        // A new outline overwrites nothing, so it needs no guard
+        Assert.Equal(default, _oneNote.UpdateTimes[1]);
+    }
+
+    [Fact]
+    public void DoesntAppendTwiceWhenTheConnectionDrops()
+    {
+        AppendablePage();
+        FailJoin(0x800706BE);
+
+        Assert.Contains("remote procedure call failed", Assert.Throws<McpException>(() => _tools.AppendToPage("page", "New")).Message);
+        Assert.Single(_oneNote.Updated);
     }
 
     [Fact]

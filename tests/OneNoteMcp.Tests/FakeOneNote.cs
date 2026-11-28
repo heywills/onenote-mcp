@@ -34,6 +34,9 @@ internal sealed class FakeOneNote : IOneNoteClient
     /// <summary>Every UpdatePageContent call's XML, in order, including calls that <see cref="Update"/> fails</summary>
     public List<string> Updated { get; } = [];
 
+    /// <summary>Every UpdatePageContent call's expected last-modified time, matching <see cref="Updated"/></summary>
+    public List<DateTime> UpdateTimes { get; } = [];
+
     public Action<string> HierarchyUpdate { get; set; } = _ => { };
 
     /// <summary>Every UpdateHierarchy call's XML, in order</summary>
@@ -54,9 +57,10 @@ internal sealed class FakeOneNote : IOneNoteClient
 
     public string CreateNewPage(string sectionId) => NewPage(sectionId);
 
-    public void UpdatePageContent(string xml)
+    public void UpdatePageContent(string xml, DateTime expectedLastModified = default)
     {
         Updated.Add(xml);
+        UpdateTimes.Add(expectedLastModified);
         Update(xml);
     }
 

@@ -52,8 +52,9 @@ public static partial class HtmlToOneNote
     /// </summary>
     /// <param name="fromMarkdown">The HTML came from Markdown, whose table code keeps <c>\|</c> for a pipe</param>
     /// <param name="loadImage">Returns an image's bytes from its <c>src</c>, up to a size, or null to keep it a link</param>
+    /// <param name="keepPlaces">Placed outlines become outlines of their own. False to read them as ordinary blocks.</param>
     /// <returns>How many images were embedded, and how many stayed links</returns>
-    public static (int Embedded, int Linked) AddToPage(XElement page, string html, bool fromMarkdown = false, Func<string, long, byte[]?>? loadImage = null)
+    public static (int Embedded, int Linked) AddToPage(XElement page, string html, bool fromMarkdown = false, Func<string, long, byte[]?>? loadImage = null, bool keepPlaces = true)
     {
         // Parsed as body content even for a whole document: the parser ignores stray html, head, and body tags
         var body = new HtmlParser().ParseDocument($"<body>{html}</body>").Body!;
@@ -68,7 +69,7 @@ public static partial class HtmlToOneNote
         builder.UseTags(PageTags.Definitions(page));
 
         // Placed outlines, as onenote_get_page's HTML writes margin notes, become outlines of their own
-        var placed = body.Children.Where(IsPlacedOutline).ToList();
+        var placed = keepPlaces ? body.Children.Where(IsPlacedOutline).ToList() : [];
         placed.ForEach(e => e.Remove());
         var outlines = new List<XElement> { NewOutline(builder, body.ChildNodes, null, 0) };
         // A div without a z-index stacks above every one with

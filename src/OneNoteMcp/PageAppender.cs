@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
@@ -10,13 +11,17 @@ namespace OneNoteMcp;
 public sealed record PageAppend(string Status, string PageId, string Title, string Placed, int Images, int LinkedImages);
 
 /// <summary>
-/// Adds content to the bottom of a page, keeping its ID and everything already on it.
+/// Adds content to the bottom of a page, keeping its ID and what's already on it.
 /// </summary>
 /// <remarks>
-/// - Falls back to a new outline when OneNote refuses the joined outline. A refused update changes nothing.
+/// - Joining re-sends the bottom outline, so it passes the page's last-modified time: OneNote refuses it if the page changed since the read.
+/// - When OneNote refuses the joined outline, the content goes in a new outline, which changes nothing else. A refused update changes nothing.
 /// </remarks>
 public sealed class PageAppender(IOneNoteClient oneNote)
 {
+    /// <summary>OneNote's codes for an update it refused: malformed or invalid XML, a missing object, or a page changed since the read.</summary>
+    private static readonly HashSet<uint> Refusals = [0x80042000, 0x80042001, 0x8004200E, 0x80042010, 0x80042014];
+
     /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
     public PageAppend Append(string pageId, string html, bool fromMarkdown, Func<string, long, byte[]?>? loadImage)
     {
@@ -34,7 +39,7 @@ public sealed class PageAppender(IOneNoteClient oneNote)
 
         var page = XElement.Parse(oneNote.GetPageContent(pageId));
         var append = PageAppends.Build(page, html, join: true, fromMarkdown, loadImage);
-        if (append.Joined && !TryUpdate(append.Update))
+        if (append.Joined && !TryJoin(append.Update, LastModified(page)))
         {
             append = PageAppends.Build(page, html, join: false, fromMarkdown, loadImage);
         }
@@ -48,16 +53,23 @@ public sealed class PageAppender(IOneNoteClient oneNote)
             append.Joined ? "end of the bottom outline" : "new outline at the bottom", append.Embedded, append.Linked);
     }
 
-    private bool TryUpdate(XElement update)
+    /// <summary>Sends the joined outline. False when OneNote refused it.</summary>
+    private bool TryJoin(XElement update, DateTime lastModified)
     {
         try
         {
-            oneNote.UpdatePageContent(update.ToString(SaveOptions.DisableFormatting));
+            oneNote.UpdatePageContent(update.ToString(SaveOptions.DisableFormatting), lastModified);
             return true;
         }
-        catch (McpException)
+        // Other errors, such as a dropped connection, may come after OneNote applied it
+        catch (McpException e) when (e.InnerException is { } inner && Refusals.Contains((uint)inner.HResult))
         {
             return false;
         }
     }
+
+    /// <summary>The page's <c>lastModifiedTime</c> in UTC, or no check when it has none.</summary>
+    private static DateTime LastModified(XElement page) =>
+        DateTime.TryParse((string?)page.Attribute("lastModifiedTime"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)
+            ? time : default;
 }

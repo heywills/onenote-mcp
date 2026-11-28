@@ -372,8 +372,9 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
 
     [McpServerTool(Name = "onenote_append_to_page", Destructive = false, Idempotent = false)]
     [Description("""
-        Add content to the bottom of a page. The page keeps its ID, and nothing on it changes.
-        The content joins the end of the outline that reaches furthest down, or goes in a new outline below it when that outline holds something unsafe to re-send, such as an attached file.
+        Add content to the bottom of a page, keeping its ID.
+        The content joins the end of the outline that reaches furthest down, which is re-sent as read. It goes in a new outline below instead when something else on the page reaches lower, when that outline holds something unsafe to re-send, such as an attached file, or when OneNote refuses it, such as when the page's last-modified time changed since the read.
+        Placed outlines in HTML, such as margin notes, flatten into the content.
         Markdown as onenote_create_page_from_markdown takes, without the title: a leading "# " heading stays a heading. HTML as onenote_create_page takes.
         """ + ImagesDescription)]
     public string AppendToPage(

@@ -80,13 +80,45 @@ public class PageAppendTests
     }
 
     [Fact]
-    public void KeepsPlacedOutlinesInTheContentApart()
+    public void FlattensPlacedOutlinesInTheContent()
     {
-        var html = """<p>added</p><div class="outline" style="left:400pt;top:50pt"><p>note</p></div>""";
+        var html = """<p>added</p><div class="outline" style="position:absolute;left:400pt;top:50pt;z-index:0"><p>note</p></div>""";
         var append = PageAppends.Build(Page(Outline("main", 36, 80, 100)), html, join: true);
 
         Assert.True(append.Joined);
-        Assert.Equal([["main text", "added"], ["note"]], Outlines(append.Update).Select(Texts));
+        Assert.Equal(["main text", "added", "note"], Texts(Assert.Single(Outlines(append.Update))));
+    }
+
+    /// <summary>A page-level element, such as a pasted screenshot, with its place and size.</summary>
+    private const string Screenshot = """<one:Image objectID="img"><one:Position x="40" y="300" z="5"/><one:Size width="200" height="100"/><one:CallbackID callbackID="c"/></one:Image>""";
+
+    [Fact]
+    public void AddsANewOutlineBelowAScreenshotUnderTheText()
+    {
+        var append = PageAppends.Build(Page(Outline("main", 36, 80, 100), Screenshot), "<p>added</p>", join: true);
+
+        Assert.False(append.Joined);
+        var position = Assert.Single(Outlines(append.Update)).Element(One + "Position")!;
+        Assert.Equal(("36", "420", "6"), (position.Attribute("x")!.Value, position.Attribute("y")!.Value, position.Attribute("z")!.Value));
+    }
+
+    [Fact]
+    public void PlacesANewOutlineBelowAPageWithOnlyAScreenshot()
+    {
+        var append = PageAppends.Build(Page(Screenshot.Replace("x=\"40\"", "x=\"90\"")), "<p>added</p>", join: true);
+
+        var position = Assert.Single(Outlines(append.Update)).Element(One + "Position")!;
+        Assert.Equal(("36", "420"), (position.Attribute("x")!.Value, position.Attribute("y")!.Value));
+    }
+
+    [Fact]
+    public void LeavesTheSelectionOutOfTheResentOutline()
+    {
+        var page = Page(Outline("main", 36, 80, 100).Replace("<one:Outline ", "<one:Outline selected=\"partial\" ").Replace("<one:OE ", "<one:OE selected=\"all\" "));
+        var append = PageAppends.Build(page, "<p>added</p>", join: true);
+
+        Assert.True(append.Joined);
+        Assert.Empty(append.Update.DescendantsAndSelf().Attributes("selected"));
     }
 
     [Fact]
