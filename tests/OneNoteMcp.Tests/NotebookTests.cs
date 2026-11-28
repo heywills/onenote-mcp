@@ -90,6 +90,16 @@ public sealed class NotebookTests : IDisposable
     }
 
     [Fact]
+    public void RefusesAFolderWithOnlyHiddenFiles()
+    {
+        var git = Directory.CreateDirectory(Path.Combine(_folder, ".git"));
+        git.Attributes |= FileAttributes.Hidden;
+
+        Assert.Contains("has files but no notebook", Assert.Throws<McpException>(() => _tools.CreateNotebook(_folder)).Message);
+        Assert.Empty(_oneNote.Opened);
+    }
+
+    [Fact]
     public void RefusesAFolderWithOtherFiles()
     {
         Directory.CreateDirectory(_folder);
@@ -190,6 +200,10 @@ public sealed class NotebookTests : IDisposable
     [InlineData("https://x.test/OneNote/Work#top", "path must be the notebook's folder URL, without a query string such as ?web=1")]
     [InlineData("https://x.test/_layouts/15/Doc.aspx", "path is a page, file, or share link. Pass the notebook's folder URL.")]
     [InlineData("https://x.test/:f:/g/personal/me/EaBcD123", "path is a page, file, or share link. Pass the notebook's folder URL.")]
+    [InlineData("https://x.test/Shared%20Documents/Forms/AllItems.aspx", "path is a page or file URL. Pass the notebook's folder URL.")]
+    [InlineData("https://x.test/Docs/Forms/Work", "path is a page or file URL. Pass the notebook's folder URL.")]
+    [InlineData("https://x.test/OneNote/Work/Open%20Notebook.onetoc2", "path is a page or file URL. Pass the notebook's folder URL.")]
+    [InlineData("https://x.test/OneNote/Work/Notes.ONE/", "path is a page or file URL. Pass the notebook's folder URL.")]
     [InlineData("https://x.test/", "path needs the notebook's folder name at the end")]
     [InlineData("C:\\", "path needs the notebook's folder name at the end")]
     [InlineData("\\\\server\\share\\", "path needs the notebook's folder name at the end")]

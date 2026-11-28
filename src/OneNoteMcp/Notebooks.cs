@@ -78,6 +78,12 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
             throw new McpException("path is a page, file, or share link. Pass the notebook's folder URL.");
         }
 
+        // A list page such as /Forms/AllItems.aspx, or a notebook or section file
+        if (uri.AbsolutePath.Contains("/Forms/", StringComparison.OrdinalIgnoreCase) || FileUrl().IsMatch(uri.AbsolutePath))
+        {
+            throw new McpException("path is a page or file URL. Pass the notebook's folder URL.");
+        }
+
         return uri.AbsolutePath.Trim('/').Length == 0 ? throw NoFolderName() : path.TrimEnd('/');
     }
 
@@ -117,6 +123,9 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
     [GeneratedRegex("^/:[a-z]:/", RegexOptions.IgnoreCase)]
     private static partial Regex ShareLink();
 
+    [GeneratedRegex(@"\.(aspx|one|onetoc2)/?$", RegexOptions.IgnoreCase)]
+    private static partial Regex FileUrl();
+
     private static McpException NoFolderName() => new("path needs the notebook's folder name at the end");
 
     private static bool IsWebUrl(string path) => path.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
@@ -136,8 +145,8 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
                 throw new McpException("path is a file. Pass a folder for the notebook.");
             }
 
-            // The default options skip hidden and system files, such as Explorer's desktop.ini
-            if (!Directory.Exists(path) || !Directory.EnumerateFileSystemEntries(path, "*", new EnumerationOptions()).Any())
+            // Skips system files, such as Explorer's desktop.ini, but not hidden ones, such as .git
+            if (!Directory.Exists(path) || !Directory.EnumerateFileSystemEntries(path, "*", new EnumerationOptions { AttributesToSkip = FileAttributes.System }).Any())
             {
                 return "created";
             }
