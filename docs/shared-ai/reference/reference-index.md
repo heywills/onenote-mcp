@@ -2,6 +2,14 @@
 
 Verified facts about the systems this server calls. Details are in each topic.
 
+- Checked on OneNote 16.0.20625.20142 (64-bit). After an Office update, rerun the live tests.
+- Each fact names its proof:
+  - `(test: Name)`: a test in `tests/OneNoteMcp.Tests/LiveTests.cs`, checked on every live run
+  - `(every live test)`: every live test depends on it
+  - `(probe)`: checked once by hand, with no test to repeat it
+  - `(no live test)`, or a source such as `(OneNote's docs)`: not checked here
+  - `Unverified:`: believed, not checked
+
 ## OneNote COM
 
 - [COM interop](topics/com-interop.md): `Application2Class` only, one call at a time, reconnect after RPC errors

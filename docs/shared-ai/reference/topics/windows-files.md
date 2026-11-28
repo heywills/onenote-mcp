@@ -1,5 +1,7 @@
 # Windows Files
 
+Windows behavior, from Windows docs and the server's path checks. No live tests.
+
 ## Network paths
 
 - Opening a UNC path or a mapped network drive sends the user's Windows credentials to that host.

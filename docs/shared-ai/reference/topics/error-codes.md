@@ -26,8 +26,16 @@ The HRESULTs OneNote's COM API returns, as `COMException.HResult`.
 | `0x8004201D` | OneNote hasn't synced this content yet |
 | `0x800706BA`, `0x800706BE`, `0x80010108` | RPC errors: OneNote closed or restarted. See [COM interop](com-interop.md). |
 
+## Seen live
+
+- `0x80042005` for a bad page ID. (test: `ReportsOneNoteErrors`)
+- `0x80042010` for a stale expected time. (test: `RefusesAnUpdateWithAStaleTime`)
+- `0x80042001` for a Position without `z`, a Size without `height`, or an empty Outline. (probe)
+- `0x8004200E` from `DeletePageContent` on a paragraph. (probe)
+- The others come from the names in OneNote's API docs.
+
 ## Refusals that change nothing
 
-- Checked live: `0x80042001`, `0x8004200E`, and `0x80042010` leave the page as it was.
+- `0x80042001`, `0x8004200E`, and `0x80042010` leave the page as it was. (test: `RefusesAnUpdateWithAStaleTime` for `0x80042010`; probe for the rest)
 - Unverified: the other update errors above, such as `0x80042007`, also leave it as it was. OneNote seems to apply an update whole.
 - Unverified: an RPC error can come after OneNote applied the update.
