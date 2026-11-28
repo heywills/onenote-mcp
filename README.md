@@ -33,6 +33,7 @@ Forked from [wgthomas/onenote-mcp](https://github.com/wgthomas/onenote-mcp) (MIT
 ## Compatibility
 
 - Windows with OneNote desktop from Microsoft 365. The Store version of OneNote has no COM API.
+- Tested on OneNote 16.0.20625.20142 (64-bit)
 - .NET 10 SDK, to build
 - Any MCP client that runs stdio servers. The steps below use Claude Code.
 

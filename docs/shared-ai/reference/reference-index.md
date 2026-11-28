@@ -2,7 +2,7 @@
 
 Verified facts about the systems this server calls. Details are in each topic.
 
-- Checked on OneNote 16.0.20625.20142 (64-bit). After an Office update, rerun the live tests.
+- Checked on OneNote 16.0.20625.20142 (64-bit). After an Office update, rerun the live tests, then update this build and the one in the README.
 - Each fact names its proof:
   - `(test: Name)`: a test in `tests/OneNoteMcp.Tests/LiveTests.cs`, checked on every live run
   - `(every live test)`: every live test depends on it
