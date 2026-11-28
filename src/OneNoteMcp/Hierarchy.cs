@@ -107,7 +107,8 @@ public static partial class Hierarchy
         IsTrue(section, "isInRecycleBin") || IsTrue(section, "isDeletedPages")
         || section.Ancestors(One + "SectionGroup").Any(g => IsTrue(g, "isRecycleBin"));
 
-    private static bool IsTrue(XElement e, string name) => (string?)e.Attribute(name) == "true";
+    /// <summary>Whether the attribute is <c>true</c>.</summary>
+    public static bool IsTrue(XElement e, string name) => (string?)e.Attribute(name) == "true";
 
     /// <summary>
     /// Wraps a scoped result in Notebooks &gt; Notebook.
@@ -141,5 +142,6 @@ public static partial class Hierarchy
             .Select(sg => new SectionGroupInfo(Attr(sg, "ID"), Attr(sg, "name"), ParseSections(sg), ParseSectionGroups(sg)))
             .ToList();
 
-    private static string Attr(XElement e, string name) => (string?)e.Attribute(name) ?? "";
+    /// <summary>The attribute's value, or empty.</summary>
+    public static string Attr(XElement e, string name) => (string?)e.Attribute(name) ?? "";
 }

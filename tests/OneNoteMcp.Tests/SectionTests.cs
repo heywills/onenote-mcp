@@ -22,6 +22,7 @@ public sealed class SectionTests
           <one:SectionGroup name="OneNote_RecycleBin" ID="bin" path="https://x.test/N/OneNote_RecycleBin/" isRecycleBin="true">
             <one:Section name="Deleted Pages" ID="dp" isInRecycleBin="true" isDeletedPages="true"/>
             <one:Section name="Gone" ID="s5" isInRecycleBin="true"/>
+            <one:SectionGroup name="Binned" ID="g3" isInRecycleBin="true"/>
           </one:SectionGroup>
         </one:Notebook>
         """;
@@ -87,7 +88,7 @@ public sealed class SectionTests
     {
         _oneNote.Open = (_, _, _) => "s3";
 
-        Assert.Equal("Section group \"New\" already exists there: s3", Assert.Throws<McpException>(() => _tools.CreateSectionGroup("nb", "New")).Message);
+        Assert.Equal("Section \"Old\" already exists there: s3", Assert.Throws<McpException>(() => _tools.CreateSectionGroup("nb", "New")).Message);
     }
 
     [Fact]
@@ -113,6 +114,7 @@ public sealed class SectionTests
     [InlineData("bin", true, "Can't delete the Recycle Bin")]
     [InlineData("dp", false, "Can't delete Deleted Pages")]
     [InlineData("s5", false, "The section is already in the Recycle Bin")]
+    [InlineData("g3", true, "The section group is already in the Recycle Bin")]
     [InlineData(" ", false, "sectionId is empty")]
     public void RefusesABadDelete(string id, bool group, string error)
     {

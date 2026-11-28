@@ -15,7 +15,7 @@
 - A name already used there, ignoring case, opens the existing section or group. (test: `CreatesAndDeletesSections`)
 - A section and a section group can share a name. (probe)
 - A section name without `.one` fails with `0x80042004`. A section or notebook as the parent fails with `0x80042014`. (probe)
-- A `/` or `\` in the name creates nested section groups. `..` becomes `__`, `#` becomes `_`, and `?` fails with `0x80042006`. (probe)
+- A `/` or `\` in the name creates nested section groups. A `..` segment becomes `__`, `#` becomes `_`, and `?` fails with `0x80042006`. (probe)
 
 ## Moving pages
 

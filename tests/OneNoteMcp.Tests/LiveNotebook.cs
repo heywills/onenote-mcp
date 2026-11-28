@@ -11,7 +11,7 @@ namespace OneNoteMcp.Tests;
 /// - OneNote opens the notebook and sections, or creates them on the first run
 /// - Runs reuse the sections: one created and deleted in the same run comes back when OneDrive syncs
 /// - Deletes pages more than an hour old, left by a run that didn't finish
-/// - Deletes sections more than an hour old from the Recycle Bin, left by the section tests
+/// - Deletes Recycle Bin sections last changed more than an hour ago, left by the section tests
 /// </remarks>
 public sealed class LiveNotebook
 {
@@ -62,7 +62,7 @@ public sealed class LiveNotebook
         }
     }
 
-    /// <summary>Sections moved to the Recycle Bin more than an hour ago. Deleting one there deletes it for good.</summary>
+    /// <summary>Recycle Bin sections last changed more than an hour ago, so a run in progress keeps its own. Deleting one there deletes it for good.</summary>
     private static void DeleteBinnedSections(OneNoteClient client, string notebookId)
     {
         var cutoff = DateTime.UtcNow.AddHours(-1);

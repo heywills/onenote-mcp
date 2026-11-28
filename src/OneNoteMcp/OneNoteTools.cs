@@ -42,7 +42,7 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
 
     private const string SectionNameDescription = """The name. Can't contain \ / : * ? " < > | or #, or end with a period.""";
 
-    private const string InlineDescription ="Return the content in the response instead of saving a file. Don't pass outputPath with it.";
+    private const string InlineDescription = "Return the content in the response instead of saving a file. Don't pass outputPath with it.";
 
     private static readonly JsonSerializerOptions Json = new()
     {

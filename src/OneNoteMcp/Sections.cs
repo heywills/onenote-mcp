@@ -43,9 +43,9 @@ public sealed class Sections(IOneNoteClient oneNote)
             : oneNote.OpenHierarchy($"{name}.one", parentId, CreateFileType.cftSection);
 
         // A name the check missed, such as one only its file has, opens the existing one
-        if (parent.Descendants().Any(e => PageMoves.SameId(Attr(e, "ID"), id)))
+        if (parent.Descendants().FirstOrDefault(e => PageMoves.SameId(Attr(e, "ID"), id)) is { } opened)
         {
-            throw new McpException($"{Label(group)} \"{name}\" already exists there: {id}");
+            throw new McpException($"{Label(opened.Name == One + "SectionGroup")} \"{Attr(opened, "name")}\" already exists there: {id}");
         }
 
         return new CreatedNode(id, Attr(XElement.Parse(oneNote.GetHierarchy(id, HierarchyScope.hsSelf)), "name"));
@@ -61,7 +61,7 @@ public sealed class Sections(IOneNoteClient oneNote)
             throw new McpException($"Not a {Label(group).ToLowerInvariant()}: {node.Name.LocalName}");
         }
 
-        CheckNotRecycleBin(node);
+        CheckNotRecycleBin(node, group);
         var sections = group ? node.Descendants(One + "Section").Count() : 1;
         oneNote.DeleteHierarchy(id);
         return new DeletedNode(Attr(node, "name"), sections);
@@ -97,7 +97,7 @@ public sealed class Sections(IOneNoteClient oneNote)
         }
     }
 
-    private static void CheckNotRecycleBin(XElement node)
+    private static void CheckNotRecycleBin(XElement node, bool group)
     {
         if (IsTrue(node, "isRecycleBin"))
         {
@@ -111,7 +111,7 @@ public sealed class Sections(IOneNoteClient oneNote)
 
         if (IsTrue(node, "isInRecycleBin"))
         {
-            throw new McpException("The section is already in the Recycle Bin");
+            throw new McpException($"The {Label(group).ToLowerInvariant()} is already in the Recycle Bin");
         }
     }
 
@@ -130,8 +130,4 @@ public sealed class Sections(IOneNoteClient oneNote)
     }
 
     private static string Label(bool group) => group ? "Section group" : "Section";
-
-    private static bool IsTrue(XElement e, string name) => Attr(e, name) == "true";
-
-    private static string Attr(XElement e, string name) => (string?)e.Attribute(name) ?? "";
 }
