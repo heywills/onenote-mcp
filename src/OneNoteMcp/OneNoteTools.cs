@@ -370,6 +370,31 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
         return CreatePageFromHtml(sectionId, title, MarkdownToOneNote.ToHtml(markdown), ImageFolder(inputPath), fromMarkdown: true);
     }
 
+    [McpServerTool(Name = "onenote_append_to_page", Destructive = false, Idempotent = false)]
+    [Description("""
+        Add content to the bottom of a page, keeping its ID.
+        The content joins the end of the outline that reaches furthest down, which is re-sent as read. It goes in a new outline below instead when something else on the page reaches lower, when that outline holds something unsafe to re-send, such as an attached file, or when OneNote refuses it, such as when the page's last-modified time changed since the read.
+        Placed outlines in HTML, such as margin notes, flatten into the content.
+        Markdown as onenote_create_page_from_markdown takes, without the title: a leading "# " heading stays a heading. HTML as onenote_create_page takes.
+        """ + ImagesDescription)]
+    public string AppendToPage(
+        [Description("The page ID")] string pageId,
+        [Description("The content to add. Required unless inputPath is given.")] string content = "",
+        [Description("Absolute path of a file with the content, instead of content")] string inputPath = "",
+        [Description("markdown (default) or html")] string format = "markdown")
+    {
+        var html = IsHtml(format);
+        var body = Input(content, inputPath, nameof(content));
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            throw new McpException("Pass content or inputPath");
+        }
+
+        var folder = ImageFolder(inputPath);
+        return ToJson(new PageAppender(oneNote).Append(Required(pageId, nameof(pageId)), html ? body : MarkdownToOneNote.ToHtml(body), fromMarkdown: !html,
+            (src, maxBytes) => PageFiles.ReadImage(src, folder, maxBytes)));
+    }
+
     [McpServerTool(Name = "onenote_delete_page", Destructive = true, Idempotent = false)]
     [Description("Move a page to its notebook's Deleted Pages, where OneNote keeps it for 60 days. Its subpages stay in the section. Deletes pages only, never sections or notebooks.")]
     public string DeletePage([Description("The page ID")] string pageId)

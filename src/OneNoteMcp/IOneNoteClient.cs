@@ -29,7 +29,8 @@ public interface IOneNoteClient
     string CreateNewPage(string sectionId);
 
     /// <summary>Replaces a page's content with this page XML.</summary>
-    void UpdatePageContent(string xml);
+    /// <param name="expectedLastModified">The page's <c>lastModifiedTime</c> when read. OneNote refuses the update if the page changed since. Default: no check.</param>
+    void UpdatePageContent(string xml, DateTime expectedLastModified = default);
 
     /// <summary>Applies hierarchy XML, such as a section's page list with pages added or reordered. A page added from another section moves.</summary>
     void UpdateHierarchy(string xml);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Xml.Linq;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
@@ -272,6 +273,87 @@ public class LiveTests
             WithCreated(_tools.CreatePage(SectionId(), contentHtml: first), copyId =>
                 Assert.Equal(Collapse(first), Collapse(_tools.GetPage(copyId, inline: true, format: "html"))));
         });
+    }
+
+    /// <summary>Appended content joins the bottom outline, and the content already in it survives the re-send.</summary>
+    [LiveFact]
+    public void AppendsToTheBottomOutline()
+    {
+        const string markdown = "Intro\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- item\n  - nested";
+        WithCreated(_tools.CreatePageFromMarkdown(SectionId(), markdown, "Live append test (deleting now)"), pageId =>
+        {
+            var before = _tools.GetPage(pageId, inline: true);
+            var result = JsonDocument.Parse(_tools.AppendToPage(pageId, "## Added\n\n- [ ] New task")).RootElement;
+
+            Assert.Equal("end of the bottom outline", result.GetProperty("placed").GetString());
+            Assert.Equal($"{before}\n\n## Added\n\n- [ ] New task", _tools.GetPage(pageId, inline: true));
+            Assert.Single(XElement.Parse(_client.GetPageContent(pageId)).Elements(XName.Get("Outline", Hierarchy.One.NamespaceName)));
+        });
+    }
+
+    /// <summary>OneNote refuses an update whose last-modified time is older than the page's, so the append guard works in this time zone.</summary>
+    [LiveFact]
+    public void RefusesAnUpdateWithAStaleTime()
+    {
+        // Tried twice: a background change, such as sync, between the read and the updates refuses both
+        WithCreated(_tools.CreatePageFromMarkdown(SectionId(), "Main text", "Live stale time test (deleting now)"), pageId =>
+            Assert.True(RefusesOnlyTheStaleTime(pageId) || RefusesOnlyTheStaleTime(pageId)));
+
+        bool RefusesOnlyTheStaleTime(string pageId)
+        {
+            var one = Hierarchy.One;
+            var page = XElement.Parse(_client.GetPageContent(pageId));
+            var read = PageAppender.LastModified(page);
+            var update = new XElement(one + "Page", page.Attribute("ID"), page.Element(one + "Outline")).ToString();
+
+            var refused = Assert.Throws<McpException>(() => _client.UpdatePageContent(update, read.AddSeconds(-1)));
+            Assert.Equal(0x80042010, (uint)refused.InnerException!.HResult);
+            try
+            {
+                _client.UpdatePageContent(update, read);
+                return true;
+            }
+            catch (McpException e) when ((uint)e.InnerException!.HResult == 0x80042010)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>An attached file isn't re-sent: the content goes in a new outline below it.</summary>
+    [LiveFact]
+    public void AppendsANewOutlineBelowAnAttachedFile()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"onenote-append-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(file, "attached");
+        try
+        {
+            WithCreated(_tools.CreatePageFromMarkdown(SectionId(), "Main text", "Live append file test (deleting now)"), pageId =>
+            {
+                var one = Hierarchy.One;
+                var page = XElement.Parse(_client.GetPageContent(pageId));
+                var outline = page.Element(one + "Outline")!;
+                outline.Element(one + "OEChildren")!.Add(new XElement(one + "OE",
+                    new XElement(one + "InsertedFile", new XAttribute("pathSource", file), new XAttribute("preferredName", "a.txt"))));
+                _client.UpdatePageContent(new XElement(one + "Page", page.Attribute("ID"), outline).ToString());
+
+                var result = JsonDocument.Parse(_tools.AppendToPage(pageId, "Added")).RootElement;
+
+                Assert.Equal("new outline at the bottom", result.GetProperty("placed").GetString());
+                var outlines = XElement.Parse(_client.GetPageContent(pageId)).Elements(one + "Outline").ToList();
+                Assert.Equal(2, outlines.Count);
+                Assert.NotNull(outlines[0].Descendants(one + "InsertedFile").SingleOrDefault());
+                Assert.Equal("Added", outlines[1].Descendants(one + "T").Single().Value);
+                static double Number(XElement e, string name) => double.Parse((string)e.Attribute(name)!, System.Globalization.CultureInfo.InvariantCulture);
+                var top = outlines[0].Element(one + "Position")!;
+                var size = outlines[0].Element(one + "Size")!;
+                Assert.True(Number(outlines[1].Element(one + "Position")!, "y") >= Number(top, "y") + Number(size, "height"));
+            });
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     /// <summary>OneNote takes the To Do tags that Markdown task items become, and they read back the same.</summary>

@@ -11,7 +11,7 @@ builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
 builder.Services
     .AddSingleton<IOneNoteClient, OneNoteClient>()
     .AddMcpServer(o => o.ServerInstructions =
-        "Access OneNote desktop notebooks through COM. Read, search, create, move, and delete pages, and see embedded images. onenote_get_page, onenote_get_page_by_link, and onenote_get_page_raw save to a file you name unless you pass inline=true. onenote_create_page and onenote_create_page_from_markdown read the body from inputPath, an absolute file path, or inline.")
+        "Access OneNote desktop notebooks through COM. Read, search, create, append to, move, and delete pages, and see embedded images. onenote_get_page, onenote_get_page_by_link, and onenote_get_page_raw save to a file you name unless you pass inline=true. onenote_create_page, onenote_create_page_from_markdown, and onenote_append_to_page read the body from inputPath, an absolute file path, or inline.")
     .WithStdioServerTransport()
     .WithToolsFromAssembly();
 

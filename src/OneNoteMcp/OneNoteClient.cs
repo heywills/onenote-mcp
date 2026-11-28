@@ -56,8 +56,8 @@ public sealed class OneNoteClient : IOneNoteClient
         Call(app => { app.CreateNewPage(sectionId, out string pageId, NewPageStyle.npsBlankPageWithTitle); return pageId; });
 
     /// <inheritdoc/>
-    public void UpdatePageContent(string xml) =>
-        Call(app => { app.UpdatePageContent(xml, DateTime.MinValue, XMLSchema.xs2013, false); return 0; });
+    public void UpdatePageContent(string xml, DateTime expectedLastModified = default) =>
+        Call(app => { app.UpdatePageContent(xml, expectedLastModified, XMLSchema.xs2013, false); return 0; });
 
     /// <inheritdoc/>
     public void UpdateHierarchy(string xml) =>

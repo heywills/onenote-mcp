@@ -1,6 +1,6 @@
 # OneNote MCP server
 
-An MCP server that lets AI agents read, search, create, and delete pages in OneNote desktop notebooks.
+An MCP server that lets AI agents read, search, create, append to, move, and delete pages in OneNote desktop notebooks.
 
 ## Background
 
@@ -83,6 +83,7 @@ Ask in plain language. For example:
 | `onenote_get_image` | One image, by callback ID |
 | `onenote_create_page` | New page from HTML |
 | `onenote_create_page_from_markdown` | New page from Markdown |
+| `onenote_append_to_page` | Add Markdown or HTML to the bottom of a page |
 | `onenote_move_page` | Move a page and its subpages to another section or notebook, or to another place in its section |
 | `onenote_delete_page` | Move a page to Deleted Pages |
 
@@ -114,6 +115,13 @@ These stay links, and the result counts both:
 - Files outside the folder, and links that lead out of it
 - Files over 50 MB, and images that would push the page past 50 MB
 - Images inside headings, links, formatting, or table headers
+
+### Appending to pages
+
+`onenote_append_to_page` adds Markdown or HTML to the bottom of a page, keeping its ID. It takes the body inline or from `inputPath`, with images as the create tools take them.
+- The content joins the end of the outline that reaches furthest down the page. That outline is re-sent as read, guarded by the page's last-modified time. Edits through the COM API, including this server's, don't move that time, so the guard can't catch them. The time is in whole seconds, so it can miss an edit in the same second as the read.
+- It goes in a new outline below instead when something else on the page reaches lower, when that outline holds something unsafe to re-send, such as an attached file or ink, or when OneNote refuses it. The result's `placed` says which.
+- Margin notes in HTML flatten into the content.
 
 ### Tags
 
