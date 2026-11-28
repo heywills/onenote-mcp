@@ -455,6 +455,29 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description("A page in the target section to place it after, as its sibling, after that page's subpages. Empty for the end of the section.")] string afterPageId = "") =>
         ToJson(new PageMover(oneNote).Move(Required(pageId, nameof(pageId)), Required(sectionId, nameof(sectionId)), (afterPageId ?? "").Trim()));
 
+    [McpServerTool(Name = "onenote_create_notebook", Destructive = false, Idempotent = true)]
+    [Description("""
+        Create a notebook, or open the one already at the path.
+        status is created, opened, already open, or "created or opened" for a web URL, where OneNote doesn't say. A local notebook that never had a section reopens as created. An opened OneDrive notebook lists its sections once it syncs.
+        """)]
+    public string CreateNotebook(
+        [Description("""
+            The notebook's folder, ending in its name: an https:// OneDrive or SharePoint URL, such as https://contoso-my.sharepoint.com/personal/me/Documents/OneNote/Work, or an absolute local path.
+            A local folder must be new, empty, or a notebook, and not one OneDrive syncs, such as a SharePoint library.
+            """)] string path)
+    {
+        var notebook = new Notebooks(oneNote).Open(path);
+        return ToJson(new { notebook.Status, NotebookId = notebook.Id, notebook.Name, notebook.Path });
+    }
+
+    [McpServerTool(Name = "onenote_close_notebook", Destructive = false, Idempotent = false)]
+    [Description("Remove a notebook from OneNote's list, such as one created by mistake. Its files stay: onenote_create_notebook with its path opens it again, with a new ID.")]
+    public string CloseNotebook([Description("The notebook ID, from onenote_list_notebooks")] string notebookId)
+    {
+        var notebook = new Notebooks(oneNote).Close(Required(notebookId, nameof(notebookId)));
+        return ToJson(new { notebook.Status, notebook.Name, notebook.Path });
+    }
+
     [McpServerTool(Name = "onenote_create_section", Destructive = false, Idempotent = false)]
     [Description("Create an empty section at the end of a notebook or section group. Refuses a name already used there.")]
     public string CreateSection(

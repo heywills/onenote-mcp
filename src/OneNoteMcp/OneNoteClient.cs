@@ -72,6 +72,10 @@ public sealed class OneNoteClient : IOneNoteClient
         Call(app => { app.OpenHierarchy(path, parentId, out string id, type); return id; });
 
     /// <inheritdoc/>
+    public void CloseNotebook(string notebookId) =>
+        Call(app => { app.CloseNotebook(notebookId, false); return 0; });
+
+    /// <inheritdoc/>
     public void DeleteHierarchy(string objectId, bool permanently = false) =>
         Call(app => { app.DeleteHierarchy(objectId, DateTime.MinValue, permanently); return 0; });
 
