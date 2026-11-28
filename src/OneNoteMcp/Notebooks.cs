@@ -136,7 +136,8 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
                 throw new McpException("path is a file. Pass a folder for the notebook.");
             }
 
-            if (!Directory.Exists(path) || !Directory.EnumerateFileSystemEntries(path).Any())
+            // The default options skip hidden and system files, such as Explorer's desktop.ini
+            if (!Directory.Exists(path) || !Directory.EnumerateFileSystemEntries(path, "*", new EnumerationOptions()).Any())
             {
                 return "created";
             }

@@ -24,6 +24,7 @@ public sealed class LiveFactAttribute : FactAttribute
 /// <summary>
 /// Tests against OneNote desktop, in a <see cref="LiveNotebook"/>. They create pages and delete them.
 /// </summary>
+[Collection(NotebookTests.OneDriveVariableCollection)]
 public class LiveTests : IClassFixture<LiveNotebook>
 {
     private const string TabIndentedCode = "```\nfunc f() {\n\treturn 1\n}\n```";

@@ -8,8 +8,12 @@ namespace OneNoteMcp.Tests;
 /// <summary>
 /// Creating, opening, and closing notebooks, with <see cref="FakeOneNote"/> in place of OneNote.
 /// </summary>
+[Collection(OneDriveVariableCollection)]
 public sealed class NotebookTests : IDisposable
 {
+    /// <summary>Keeps the live tests from running while a test here points OneDrive's variable at their drive.</summary>
+    public const string OneDriveVariableCollection = "OneDrive variable";
+
     private const string Url = "https://x.test/Documents/OneNote/Work";
 
     private readonly FakeOneNote _oneNote = new();
@@ -72,6 +76,17 @@ public sealed class NotebookTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "Open Notebook.onetoc2"), "");
 
         Assert.Equal("opened", JsonDocument.Parse(_tools.CreateNotebook(_folder)).RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void IgnoresHiddenSystemFiles()
+    {
+        Directory.CreateDirectory(_folder);
+        var ini = Path.Combine(_folder, "desktop.ini");
+        File.WriteAllText(ini, "");
+        File.SetAttributes(ini, FileAttributes.Hidden | FileAttributes.System);
+
+        Assert.Equal("created", JsonDocument.Parse(_tools.CreateNotebook(_folder)).RootElement.GetProperty("status").GetString());
     }
 
     [Fact]
@@ -150,7 +165,8 @@ public sealed class NotebookTests : IDisposable
         using var accounts = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\OneDrive\Accounts");
         var libraries = (accounts?.GetSubKeyNames() ?? [])
             .Select(name => accounts!.OpenSubKey($@"{name}\ScopeIdToMountPointPathCache"))
-            .SelectMany(key => key is null ? [] : key.GetValueNames().Select(v => (string)key.GetValue(v)!))
+            .SelectMany(key => key is null ? [] : key.GetValueNames().Select(v => key.GetValue(v) as string))
+            .OfType<string>()
             .ToList();
         Assert.All(libraries, library =>
             Assert.Contains("folder OneDrive syncs", Assert.Throws<McpException>(() => _tools.CreateNotebook(Path.Combine(library, "Work"))).Message));

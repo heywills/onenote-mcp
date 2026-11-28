@@ -19,11 +19,21 @@ public static class OneDriveFolders
     public static string? Containing(string path)
     {
         var real = RealPath(path) + "\\";
-        return Roots().FirstOrDefault(root =>
+        return Roots().FirstOrDefault(root => RealRoot(root) is { } realRoot
+            && real.StartsWith(realRoot.EndsWith('\\') ? realRoot : realRoot + "\\", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The root's real path, or null when it can't be read, such as a stale entry for a removed drive.</summary>
+    private static string? RealRoot(string root)
+    {
+        try
         {
-            var realRoot = RealPath(root);
-            return real.StartsWith(realRoot.EndsWith('\\') ? realRoot : realRoot + "\\", StringComparison.OrdinalIgnoreCase);
-        });
+            return RealPath(root);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static IEnumerable<string> Roots() =>
