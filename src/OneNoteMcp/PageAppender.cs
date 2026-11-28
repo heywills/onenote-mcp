@@ -25,18 +25,7 @@ public sealed class PageAppender(IOneNoteClient oneNote)
     /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
     public PageAppend Append(string pageId, string html, bool fromMarkdown, Func<string, long, byte[]?>? loadImage)
     {
-        var self = XElement.Parse(oneNote.GetHierarchy(pageId, HierarchyScope.hsSelf));
-        if (self.Name != One + "Page")
-        {
-            throw new McpException($"Not a page: {self.Name.LocalName}");
-        }
-
-        // OneNote's own error for this is "The page is read-only"
-        if ((bool?)self.Attribute("isInRecycleBin") == true)
-        {
-            throw new McpException("The page is in Deleted Pages. Restore it in OneNote first.");
-        }
-
+        var self = ReadPage(oneNote, pageId);
         var page = XElement.Parse(oneNote.GetPageContent(pageId));
         var lastModified = LastModified(page);
         // Without the time, a re-sent outline could overwrite an edit made since the read
@@ -54,6 +43,24 @@ public sealed class PageAppender(IOneNoteClient oneNote)
 
         return new PageAppend("appended", pageId, (string?)self.Attribute("name") ?? "",
             append.Joined ? "end of the bottom outline" : "new outline at the bottom", append.Embedded, append.Linked);
+    }
+
+    /// <summary>The page's hierarchy entry. Refuses a non-page, or a page in Deleted Pages.</summary>
+    public static XElement ReadPage(IOneNoteClient oneNote, string pageId)
+    {
+        var self = XElement.Parse(oneNote.GetHierarchy(pageId, HierarchyScope.hsSelf));
+        if (self.Name != One + "Page")
+        {
+            throw new McpException($"Not a page: {self.Name.LocalName}");
+        }
+
+        // OneNote's own error for this is "The page is read-only"
+        if ((bool?)self.Attribute("isInRecycleBin") == true)
+        {
+            throw new McpException("The page is in Deleted Pages. Restore it in OneNote first.");
+        }
+
+        return self;
     }
 
     /// <summary>Sends the joined outline. False when OneNote refused it.</summary>

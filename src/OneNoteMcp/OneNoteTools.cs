@@ -95,11 +95,17 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description("The page ID, from onenote_list_pages or a search")] string pageId,
         [Description(OutputPathDescription)] string outputPath = "",
         [Description(InlineDescription)] bool inline = false,
-        [Description(FormatDescription)] string format = "markdown")
+        [Description(FormatDescription)] string format = "markdown",
+        [Description("Mark each outline so onenote_edit_page can apply your changes to the file. Needs outputPath.")] bool edit = false)
     {
         var html = IsHtml(format);
         CheckPageOutput(outputPath, inline);
-        return inline ? PageText(pageId, html) : SavePage(pageId, outputPath, html);
+        if (edit && inline)
+        {
+            throw new McpException("edit=true saves a file for onenote_edit_page: pass outputPath, not inline=true");
+        }
+
+        return inline ? PageText(pageId, html) : SavePage(pageId, outputPath, html, edit);
     }
 
     /// <summary>Saves the page as Markdown or HTML, with its images in a folder next to it: <c>page.md</c> gets <c>page_images</c>.</summary>
@@ -107,10 +113,14 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
     /// - An image that can't be saved stays as text with the reason, such as <c>[Image N: OneNote hasn't downloaded this image yet…]</c>, so one image doesn't fail the save.
     /// - Images are saved full size. Saving again overwrites them.
     /// </remarks>
-    private string SavePage(string pageId, string outputPath, bool html)
+    /// <param name="edit">Mark each outline for onenote_edit_page</param>
+    private string SavePage(string pageId, string outputPath, bool html, bool edit = false)
     {
         var xml = oneNote.GetPageContent(pageId);
-        var images = html ? PageHtml.Convert(xml).Images : PageMarkdown.Convert(xml).Images;
+        (string Content, IReadOnlyList<ImageRef> Images) Render(Func<ImageRef, string>? markup, Func<string, bool>? missing = null) =>
+            edit ? PageEditFile.Write(xml, html, markup, missing) : html ? PageHtml.Convert(xml, markup) : PageMarkdown.Convert(xml, markup);
+
+        var images = Render(null).Images;
         var folder = Path.GetFileNameWithoutExtension(outputPath) + "_images";
         var saved = images.ToDictionary(img => img.CallbackId, img => SaveImage(pageId, img, outputPath, folder));
         string Markup(ImageRef img) => saved[img.CallbackId] switch
@@ -119,7 +129,7 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
             { Extension: var extension } => html ? PageHtml.ImageLink(img, folder, extension) : PageMarkdown.ImageLink(img.Index, folder, extension),
         };
 
-        var content = html ? PageHtml.Convert(xml, Markup).Html : PageMarkdown.Convert(xml, Markup).Markdown;
+        var content = Render(Markup, id => saved[id].Problem is not null).Content;
         return ToJson(new
         {
             Status = "saved",
@@ -393,6 +403,22 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
         var folder = ImageFolder(inputPath);
         return ToJson(new PageAppender(oneNote).Append(Required(pageId, nameof(pageId)), html ? body : MarkdownToOneNote.ToHtml(body), fromMarkdown: !html,
             (src, maxBytes) => PageFiles.ReadImage(src, folder, maxBytes)));
+    }
+
+    [McpServerTool(Name = "onenote_edit_page", Destructive = true, Idempotent = false)]
+    [Description("""
+        Apply your changes to a file onenote_get_page saved with edit=true, keeping the page's ID.
+        Markers split the file into the page's outlines. Change the text under an outline's marker to replace that outline. Remove a marker and its text, or just the text, to delete the outline. Text before the first marker, or under a bare <!-- onenote-outline -->, goes in a new outline at the bottom. Change the title to rename the page. Keep the onenote-edit marker.
+        Only changed outlines are rewritten. Their paragraphs are recreated, so links to them break, and from Markdown they lose what Markdown can't hold, such as colors.
+        Refuses outlines with ink, attached files, audio, video, or images that couldn't be saved, and outlines changed in OneNote since the save. Save the page again before another edit.
+        """ + ImagesDescription)]
+    public string EditPage(
+        [Description("The page ID")] string pageId,
+        [Description("Absolute path of the file onenote_get_page saved with edit=true")] string inputPath)
+    {
+        var text = Input("", Required(inputPath, nameof(inputPath)), "content");
+        var folder = ImageFolder(inputPath);
+        return ToJson(new PageEditor(oneNote).Edit(Required(pageId, nameof(pageId)), text, (src, maxBytes) => PageFiles.ReadImage(src, folder, maxBytes)));
     }
 
     [McpServerTool(Name = "onenote_delete_page", Destructive = true, Idempotent = false)]

@@ -46,8 +46,11 @@ public static partial class PageMarkdown
             writer.Image(img, "");
         }
 
-        return ($"# {EscapeClosingHashes(Escape(title))}\n\n{writer}".Trim(), writer.Images);
+        return ($"{TitleLine(title)}\n\n{writer}".Trim(), writer.Images);
     }
+
+    /// <summary>The page's <c># Title</c> line.</summary>
+    internal static string TitleLine(string title) => $"# {EscapeClosingHashes(Escape(title))}";
 
     /// <summary>A page's title, its styles by index, and the first OE when it only repeats the title.</summary>
     internal static (string Title, Dictionary<string, (string Name, bool Italic)> Styles, XElement? RepeatedTitle) Parts(XElement root)

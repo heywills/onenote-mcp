@@ -1,0 +1,146 @@
+using System.Xml.Linq;
+using ModelContextProtocol;
+using static OneNoteMcp.Hierarchy;
+
+namespace OneNoteMcp;
+
+/// <summary>The result of <see cref="PageEditor.Edit"/>.</summary>
+public sealed record PageEdit(string Status, string PageId, string Title, bool TitleChanged, int Changed, int Added, int Deleted, int Unchanged, int Images, int LinkedImages);
+
+/// <summary>
+/// Applies the changes in a file <see cref="PageEditFile"/> wrote to its page, keeping the page's ID.
+/// </summary>
+/// <remarks>
+/// - Only changed outlines are sent. OneNote replaces an outline's paragraphs with the ones sent, by its ID, and keeps its place.
+/// - Before any change, every outline to change or delete must hash as it did when saved. The page's last-modified time can't catch API edits.
+/// - The update goes first, so a refused update changes nothing. Deletes follow.
+/// </remarks>
+public sealed class PageEditor(IOneNoteClient oneNote)
+{
+    /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
+    public PageEdit Edit(string pageId, string text, Func<string, long, byte[]?>? loadImage)
+    {
+        var file = PageEditFile.Parse(text);
+        if (file.PageId != pageId)
+        {
+            throw new McpException($"The file is for page {file.PageId}, not {pageId}");
+        }
+
+        var self = PageAppender.ReadPage(oneNote, pageId);
+        var page = XElement.Parse(oneNote.GetPageContent(pageId));
+        var current = PageEditFile.Objects(page).ToDictionary(e => (string)e.Attribute("objectID")!);
+        var kept = file.Regions.Where(r => r.Id is not null).ToDictionary(r => r.Id!);
+
+        var changes = kept.Values.Where(r => r.Body.Length > 0 && PageEditFile.Hash(r.Body) != r.Text).ToList();
+        if (changes.FirstOrDefault(r => r.IsImage) is { } image)
+        {
+            throw new McpException($"Can't change {Name(current.GetValueOrDefault(image.Id!))}: it sits on the page outside any outline. Leave its text as saved, or remove it to delete the image.");
+        }
+
+        changes.ForEach(r => Check(r.Id!, file, current, r.Locked, mustExist: true));
+        var deletes = file.Objects.Keys.Where(id => !kept.TryGetValue(id, out var r) || r.Body.Length == 0)
+            .Where(id => Check(id, file, current, kept.GetValueOrDefault(id)?.Locked, mustExist: false)).ToList();
+        var title = NewTitle(file, page, self);
+
+        var work = new XElement(page);
+        var images = (Embedded: 0, Linked: 0);
+        var outlines = changes.Select(r => Rebuild(work, r, file.Html, loadImage, current[r.Id!], ref images)).ToList();
+        var added = Add(work, page, file, loadImage, ref images);
+
+        if (title is not null || outlines.Count > 0 || added > 0)
+        {
+            var update = new XElement(One + "Page", page.Attribute("ID"),
+                work.Elements(One + "TagDef"), work.Elements(One + "QuickStyleDef"), title, outlines, work.Elements(One + "Outline").Where(o => o.Attribute("objectID") is null));
+            oneNote.UpdatePageContent(update.ToString(SaveOptions.DisableFormatting), PageAppender.LastModified(page));
+        }
+
+        deletes.ForEach(id => oneNote.DeletePageContent(pageId, id));
+        return new PageEdit("edited", pageId, file.Title is not null && title is not null ? file.Title : (string?)self.Attribute("name") ?? "", title is not null,
+            outlines.Count, added, deletes.Count, kept.Count - changes.Count - kept.Values.Count(r => r.Body.Length == 0), images.Embedded, images.Linked);
+    }
+
+    /// <summary>Refuses to change or delete an outline that changed in OneNote since the save, or that can't change.</summary>
+    /// <returns>False when an outline to delete is already gone</returns>
+    private static bool Check(string id, PageEditFile.Parsed file, Dictionary<string, XElement> current, string? locked, bool mustExist)
+    {
+        if (!current.TryGetValue(id, out var e))
+        {
+            return mustExist ? throw new McpException("An outline you changed was deleted in OneNote since the file was saved. Save the page again and redo the edit.") : false;
+        }
+
+        if (PageEditFile.ContentHash(e) != file.Objects[id])
+        {
+            throw new McpException($"Can't change or delete {Name(e)}: it changed in OneNote since the file was saved. Save the page again and redo the edit.");
+        }
+
+        return (locked ?? PageEditFile.Locked(e)) is { } reason ? throw new McpException($"Can't change or delete {Name(e)}: {reason}.") : true;
+    }
+
+    /// <summary>The page's Title with the file's title, or null when it didn't change.</summary>
+    private static XElement? NewTitle(PageEditFile.Parsed file, XElement page, XElement self)
+    {
+        if (file.Title is null || PageEditFile.Hash(file.Title) == file.TitleHash)
+        {
+            return null;
+        }
+
+        if (PageEditFile.TitleHash((string?)self.Attribute("name") ?? "", file.Html) != file.TitleHash)
+        {
+            throw new McpException("The title changed in OneNote since the file was saved. Save the page again and redo the edit.");
+        }
+
+        var oe = page.Element(One + "Title")?.Element(One + "OE") is { } titleOe && titleOe.Attribute("objectID") is not null
+            ? new XElement(titleOe)
+            : throw new McpException("The page has no title line to rename. Change its first line instead.");
+        oe.Elements(One + "T").Remove();
+        oe.DescendantsAndSelf().Attributes("selected").Remove();
+        oe.AddFirst(new XElement(One + "T", new XCData(System.Net.WebUtility.HtmlEncode(file.Title))));
+        return new XElement(One + "Title", page.Element(One + "Title")!.Attributes(), oe);
+    }
+
+    /// <summary>The outline built from a region's text, with the ID of the one it replaces.</summary>
+    private static XElement Rebuild(XElement work, PageEditFile.Region region, bool html, Func<string, long, byte[]?>? loadImage, XElement old, ref (int Embedded, int Linked) images)
+    {
+        var made = Build(work, region.Body, html, loadImage, ref images);
+        if (made.Count != 1)
+        {
+            throw new McpException(made.Count == 0
+                ? $"The new text for {Name(old)} has nothing OneNote can show. To delete the outline, remove its text."
+                : $"The new text for {Name(old)} makes {made.Count} outlines. Put each placed div under a marker of its own.");
+        }
+
+        made[0].SetAttributeValue("objectID", region.Id);
+        return made[0];
+    }
+
+    /// <summary>Adds the file's new content as outlines at the bottom of the page.</summary>
+    /// <returns>How many outlines it added</returns>
+    private static int Add(XElement work, XElement page, PageEditFile.Parsed file, Func<string, long, byte[]?>? loadImage, ref (int Embedded, int Linked) images)
+    {
+        var text = string.Join("\n\n", file.Regions.Where(r => r.Id is null && r.Body.Length > 0).Select(r => r.Body));
+        if (text.Length == 0)
+        {
+            return 0;
+        }
+
+        var made = Build(work, text, file.Html, loadImage, ref images);
+        made.Where(o => o.Element(One + "Position") is null).ToList().ForEach(o => PageAppends.PlaceAtBottom(o, page));
+        return made.Count;
+    }
+
+    /// <summary>Adds the outlines <paramref name="text"/> makes to <paramref name="work"/>, with the styles they need.</summary>
+    private static List<XElement> Build(XElement work, string text, bool html, Func<string, long, byte[]?>? loadImage, ref (int Embedded, int Linked) images)
+    {
+        var before = work.Elements(One + "Outline").ToList();
+        var (embedded, linked) = HtmlToOneNote.AddToPage(work, html ? text : MarkdownToOneNote.ToHtml(text), fromMarkdown: !html, loadImage, keepPlaces: html);
+        images = (images.Embedded + embedded, images.Linked + linked);
+        return [.. work.Elements(One + "Outline").Except(before)];
+    }
+
+    /// <summary>An outline or image by its first line of text, for errors.</summary>
+    private static string Name(XElement? e) =>
+        e?.Name == One + "Image" ? "an image"
+        : e?.Descendants(One + "T").Select(t => PageMarkdown.CleanText(t.Value).Trim()).FirstOrDefault(t => t.Length > 0) is { } line
+            ? $"the outline starting \"{(line.Length > 60 ? $"{line[..60]}…" : line)}\""
+            : "an outline with no text";
+}

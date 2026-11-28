@@ -67,7 +67,22 @@ public static class PageAppends
 
     /// <summary>Whether everything in <paramref name="outline"/> survives a re-send.</summary>
     public static bool CanJoin(XElement outline) =>
-        outline.Element(One + "OEChildren") is not null && outline.Descendants().All(e => Resendable.Contains(e.Name.LocalName));
+        outline.Element(One + "OEChildren") is not null && Survives(outline);
+
+    /// <summary>Whether everything in <paramref name="element"/> survives being sent again: no ink, attached files, audio, or video.</summary>
+    public static bool Survives(XElement element) => element.Descendants().All(e => Resendable.Contains(e.Name.LocalName));
+
+    /// <summary>Puts a new <paramref name="outline"/> under everything placed on <paramref name="page"/>. Leaves it to OneNote when nothing is placed.</summary>
+    public static void PlaceAtBottom(XElement outline, XElement page)
+    {
+        var placed = page.Elements().Where(e => e.Element(One + "Position") is not null).ToList();
+        if (placed.Count > 0)
+        {
+            var outlines = page.Elements(One + "Outline").ToList();
+            var lowest = outlines.Select(Bottom).DefaultIfEmpty().Max();
+            PlaceBelow(outline, placed, outlines.LastOrDefault(o => Bottom(o) == lowest));
+        }
+    }
 
     /// <summary>Puts <paramref name="outline"/> under everything <paramref name="placed"/>, lined up with <paramref name="bottom"/>, and on top.</summary>
     private static void PlaceBelow(XElement outline, List<XElement> placed, XElement? bottom)
