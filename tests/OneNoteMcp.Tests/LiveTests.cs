@@ -6,36 +6,35 @@ using ModelContextProtocol.Protocol;
 namespace OneNoteMcp.Tests;
 
 /// <summary>
-/// Runs only when <c>ONENOTE_LIVE_SECTION</c> is set.
+/// Runs only when <c>ONENOTE_LIVE_FOLDER</c> is set.
 /// </summary>
 public sealed class LiveFactAttribute : FactAttribute
 {
     public LiveFactAttribute()
     {
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LiveTests.SectionVariable)))
+        if (!Enabled)
         {
-            Skip = $"Set {LiveTests.SectionVariable} to run tests against OneNote desktop";
+            Skip = $"Set {LiveNotebook.FolderVariable} to a OneDrive or SharePoint folder URL to run tests against OneNote desktop";
         }
     }
+
+    public static bool Enabled => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LiveNotebook.FolderVariable));
 }
 
 /// <summary>
-/// Tests against OneNote desktop. They create pages in a test section and delete them.
+/// Tests against OneNote desktop, in a <see cref="LiveNotebook"/>. They create pages and delete them.
 /// </summary>
-/// <remarks>
-/// - <c>ONENOTE_LIVE_SECTION</c>: <c>Notebook name/Section name</c> for test pages
-/// - <c>ONENOTE_LIVE_IMAGE_LINK</c>: optional "Copy link to page" link to a page with downloaded images
-/// </remarks>
-public class LiveTests
+public class LiveTests : IClassFixture<LiveNotebook>
 {
-    public const string SectionVariable = "ONENOTE_LIVE_SECTION";
-
     private const string TabIndentedCode = "```\nfunc f() {\n\treturn 1\n}\n```";
 
+    private const string OnePixelPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+    private readonly LiveNotebook _notebook;
     private readonly OneNoteClient _client = new();
     private readonly OneNoteTools _tools;
 
-    public LiveTests() => _tools = new OneNoteTools(_client);
+    public LiveTests(LiveNotebook notebook) => (_notebook, _tools) = (notebook, new OneNoteTools(_client));
 
     [LiveFact]
     public void RoundTripsMarkdownThroughOneNote()
@@ -224,9 +223,7 @@ public class LiveTests
     [LiveFact]
     public void MovesPagesBetweenSections()
     {
-        var (notebookId, sectionId) = TestIds();
-        new Microsoft.Office.Interop.OneNote.Application2Class().OpenHierarchy(
-            $"Live move test {Guid.NewGuid():N}.one", notebookId, out var tempSection, Microsoft.Office.Interop.OneNote.CreateFileType.cftSection);
+        var (sectionId, tempSection) = (_notebook.SectionId, _notebook.OtherSectionId);
         string? pageId = null;
         try
         {
@@ -245,13 +242,11 @@ public class LiveTests
         }
         finally
         {
+            // Not hiding a test failure behind a cleanup one
             if (pageId is not null)
             {
                 try { _client.DeleteHierarchy(pageId, permanently: true); } catch (McpException) { }
             }
-
-            // Not hiding a test failure behind a cleanup one
-            try { _client.DeleteHierarchy(tempSection, permanently: true); } catch (McpException) { }
         }
     }
 
@@ -351,7 +346,7 @@ public class LiveTests
         try
         {
             Directory.CreateDirectory(folder);
-            File.WriteAllBytes(Path.Combine(folder, "a.png"), Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+            File.WriteAllBytes(Path.Combine(folder, "a.png"), Convert.FromBase64String(OnePixelPng));
             var source = Path.Combine(folder, "source.md");
             File.WriteAllText(source, "# Live edit image test (deleting now)\n\nBefore\n\n![x](a.png)\n\nAfter");
             WithCreated(_tools.CreatePageFromMarkdown(SectionId(), inputPath: source), pageId =>
@@ -473,12 +468,10 @@ public class LiveTests
             Assert.Equal((pageId, true), (result.GetProperty("page_id").GetString(), result.GetProperty("in_title").GetBoolean()));
 
             // Scoped to the notebook or the section, with the notebook still named
-            var (notebookId, sectionId) = TestIds();
-            var notebookName = TestNames().Notebook;
-            foreach (var scope in new[] { notebookId, sectionId })
+            foreach (var scope in new[] { _notebook.NotebookId, _notebook.SectionId })
             {
                 var scoped = Assert.Single(JsonDocument.Parse(_tools.SearchInScope(scope, token)).RootElement.GetProperty("results").EnumerateArray());
-                Assert.Equal((pageId, notebookName), (scoped.GetProperty("page_id").GetString(), scoped.GetProperty("notebook").GetString()));
+                Assert.Equal((pageId, LiveNotebook.NotebookName), (scoped.GetProperty("page_id").GetString(), scoped.GetProperty("notebook").GetString()));
             }
         });
     }
@@ -523,12 +516,12 @@ public class LiveTests
             }));
 
     /// <remarks>
-    /// - Leaves the page in Deleted Pages: OneNote refuses to delete from there through the API
+    /// - Leaves the page in the test notebook's Deleted Pages: OneNote refuses to delete from there through the API
     /// </remarks>
     [LiveFact]
     public void DeletesPagesOnly()
     {
-        var (notebookId, sectionId) = TestIds();
+        var (notebookId, sectionId) = (_notebook.NotebookId, _notebook.SectionId);
         Assert.Contains("Not a page: Section", Assert.Throws<McpException>(() => _tools.DeletePage(sectionId)).Message);
 
         var token = Guid.NewGuid().ToString("N");
@@ -564,36 +557,25 @@ public class LiveTests
     }
 
     [LiveFact]
-    public void ReturnsImages()
-    {
-        var link = Environment.GetEnvironmentVariable("ONENOTE_LIVE_IMAGE_LINK");
-        if (string.IsNullOrEmpty(link))
+    public void ReturnsImages() =>
+        WithImagePage(link =>
         {
-            return; // optional
-        }
-
-        var pageId = _tools.GetPageByLink(link, inline: true).Split('`')[1];
-        var image = _tools.GetPageImages(pageId, maxImages: 1, maxSizeKb: 64).OfType<ImageContentBlock>().First();
-        Assert.StartsWith("image/", image.MimeType);
-        Assert.InRange(image.DecodedData.Length, 1, 64 * 1024);
-    }
+            var pageId = _tools.GetPageByLink(link, inline: true).Split('`')[1];
+            var image = _tools.GetPageImages(pageId, maxImages: 1, maxSizeKb: 64).OfType<ImageContentBlock>().First();
+            Assert.StartsWith("image/", image.MimeType);
+            Assert.InRange(image.DecodedData.Length, 1, 64 * 1024);
+        });
 
     [LiveFact]
-    public void SavesImagesNextToThePage()
+    public void SavesImagesNextToThePage() => WithImagePage(link =>
     {
-        var link = Environment.GetEnvironmentVariable("ONENOTE_LIVE_IMAGE_LINK");
-        if (string.IsNullOrEmpty(link))
-        {
-            return; // optional
-        }
-
         var folder = Path.Combine(Path.GetTempPath(), $"onenote-mcp-test-{Guid.NewGuid():N}");
         try
         {
             // '#' and spaces in the name: the link must still resolve
             var page = Path.Combine(folder, "Sprint #4.md");
             var saved = JsonDocument.Parse(_tools.GetPageByLink(link, page)).RootElement;
-            Assert.True(saved.GetProperty("images").GetInt32() > 0);
+            Assert.Equal(2, saved.GetProperty("images").GetInt32());
 
             var markdown = File.ReadAllText(page);
             Assert.Contains("![Image 1](Sprint%20%234_images/image-1.", markdown);
@@ -618,7 +600,7 @@ public class LiveTests
                 Directory.Delete(folder, recursive: true);
             }
         }
-    }
+    });
 
     // A page created from onenote_get_page's HTML reads back as the same HTML
     [LiveFact]
@@ -662,14 +644,8 @@ public class LiveTests
     }
 
     [LiveFact]
-    public void SavesHtmlWithImagesAndCreatesItAgain()
+    public void SavesHtmlWithImagesAndCreatesItAgain() => WithImagePage(link =>
     {
-        var link = Environment.GetEnvironmentVariable("ONENOTE_LIVE_IMAGE_LINK");
-        if (string.IsNullOrEmpty(link))
-        {
-            return; // optional
-        }
-
         var folder = Path.Combine(Path.GetTempPath(), $"onenote-mcp-test-{Guid.NewGuid():N}");
         try
         {
@@ -688,7 +664,7 @@ public class LiveTests
                 Directory.Delete(folder, recursive: true);
             }
         }
-    }
+    });
 
     [LiveFact]
     public void SavesNoImageFolderForPagesWithoutImages() =>
@@ -726,27 +702,26 @@ public class LiveTests
         }
     }
 
-    private string SectionId() => TestIds().Section;
-
-    /// <summary>The test notebook and section names, from <see cref="SectionVariable"/>.</summary>
-    private static (string Notebook, string Section) TestNames()
+    /// <summary>A page with two images, passed as its "Copy link to page" link.</summary>
+    private void WithImagePage(Action<string> test)
     {
-        var path = Environment.GetEnvironmentVariable(SectionVariable)!;
-        var slash = path.LastIndexOf('/');
-        return slash > 0
-            ? (path[..slash], path[(slash + 1)..])
-            : throw new InvalidOperationException($"Set {SectionVariable} to \"Notebook name/Section name\", not \"{path}\"");
+        var folder = Path.Combine(Path.GetTempPath(), $"onenote-image-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "a.png"), Convert.FromBase64String(OnePixelPng));
+            var source = Path.Combine(folder, "source.md");
+            File.WriteAllText(source, "# Live image test (deleting now)\n\nBefore\n\n![a](a.png)\n\nBetween\n\n![b](a.png)\n\nAfter");
+            WithCreated(_tools.CreatePageFromMarkdown(SectionId(), inputPath: source), pageId => test(_client.GetHyperlink(pageId)));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
     }
 
-    private (string Notebook, string Section) TestIds()
-    {
-        var (notebookName, sectionName) = TestNames();
-        static string? IdOf(string json, string name) => JsonDocument.Parse(json).RootElement.EnumerateArray()
-            .Where(e => e.GetProperty("name").GetString() == name).Select(e => e.GetProperty("id").GetString()).FirstOrDefault();
-
-        var notebookId = IdOf(_tools.ListNotebooks(), notebookName)
-            ?? throw new InvalidOperationException($"Notebook \"{notebookName}\" isn't open in OneNote");
-        return (notebookId, IdOf(_tools.ListSections(notebookId), sectionName)
-            ?? throw new InvalidOperationException($"Section \"{sectionName}\" not found in \"{notebookName}\""));
-    }
+    private string SectionId() => _notebook.SectionId;
 }
