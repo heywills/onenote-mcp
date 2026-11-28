@@ -11,6 +11,11 @@
 - A local folder path also works, and the new notebook gets its own Deleted Pages. (probe)
 - COM can't delete a notebook. `CloseNotebook` only removes it from the list. (probe)
 - A OneDrive section created and deleted before its upload finishes comes back when sync runs, with a new ID. (probe)
+- `OpenHierarchy("Name.one", parentId, out id, cftSection)` creates a section at the end of a notebook or section group. `cftFolder` with a bare name creates a section group. (test: `CreatesAndDeletesSections`)
+- A name already used there, ignoring case, opens the existing section or group. (test: `CreatesAndDeletesSections`)
+- A section and a section group can share a name. (probe)
+- A section name without `.one` fails with `0x80042004`. A section or notebook as the parent fails with `0x80042014`. (probe)
+- A `/` or `\` in the name creates nested section groups. A `..` segment becomes `__`, `#` becomes `_`, and `?` fails with `0x80042006`. (probe)
 
 ## Moving pages
 

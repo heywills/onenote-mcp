@@ -40,6 +40,8 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
 
     private const string MaxResultsDescription = "Most results to return";
 
+    private const string SectionNameDescription = """The name. Can't contain control characters or \ / : * ? " < > | #, or end with a period.""";
+
     private const string InlineDescription = "Return the content in the response instead of saving a file. Don't pass outputPath with it.";
 
     private static readonly JsonSerializerOptions Json = new()
@@ -452,6 +454,47 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description("The target section ID, from onenote_list_sections. The page's own section to reorder it.")] string sectionId,
         [Description("A page in the target section to place it after, as its sibling, after that page's subpages. Empty for the end of the section.")] string afterPageId = "") =>
         ToJson(new PageMover(oneNote).Move(Required(pageId, nameof(pageId)), Required(sectionId, nameof(sectionId)), (afterPageId ?? "").Trim()));
+
+    [McpServerTool(Name = "onenote_create_section", Destructive = false, Idempotent = false)]
+    [Description("Create an empty section at the end of a notebook or section group. Refuses a name already used there.")]
+    public string CreateSection(
+        [Description("The notebook or section group ID, from onenote_list_notebooks or onenote_get_notebook_tree")] string parentId,
+        [Description(SectionNameDescription)] string name)
+    {
+        var created = new Sections(oneNote).Create(Required(parentId, nameof(parentId)), name, group: false);
+        return ToJson(new { Status = "created", SectionId = created.Id, created.Name });
+    }
+
+    [McpServerTool(Name = "onenote_create_section_group", Destructive = false, Idempotent = false)]
+    [Description("Create an empty section group in a notebook or section group. Refuses a name already used there.")]
+    public string CreateSectionGroup(
+        [Description("The notebook or section group ID, from onenote_list_notebooks or onenote_get_notebook_tree")] string parentId,
+        [Description(SectionNameDescription)] string name)
+    {
+        var created = new Sections(oneNote).Create(Required(parentId, nameof(parentId)), name, group: true);
+        return ToJson(new { Status = "created", SectionGroupId = created.Id, created.Name });
+    }
+
+    [McpServerTool(Name = "onenote_delete_section", Destructive = true, Idempotent = false)]
+    [Description("Move a section and its pages to its notebook's Recycle Bin, where OneNote keeps it for 60 days. Deletes sections only.")]
+    public string DeleteSection([Description("The section ID, from onenote_list_sections")] string sectionId)
+    {
+        var deleted = new Sections(oneNote).Delete(Required(sectionId, nameof(sectionId)), group: false);
+        return ToJson(new { Status = "moved to the Recycle Bin", deleted.Name });
+    }
+
+    [McpServerTool(Name = "onenote_delete_section_group", Destructive = true, Idempotent = false)]
+    [Description("""
+        Move a section group's sections, nested ones too, to its notebook's Recycle Bin, where OneNote keeps them for 60 days. Deletes section groups only.
+        The group itself goes: restored sections come back loose. OneNote renames one whose name is already in the Recycle Bin.
+        """)]
+    public string DeleteSectionGroup([Description("The section group ID, from onenote_get_notebook_tree")] string sectionGroupId)
+    {
+        var deleted = new Sections(oneNote).Delete(Required(sectionGroupId, nameof(sectionGroupId)), group: true);
+        // A group with no sections leaves nothing in the Recycle Bin
+        var status = deleted.Sections == 0 ? "deleted, it had no sections" : "moved to the Recycle Bin";
+        return ToJson(new { Status = status, deleted.Name, deleted.Sections });
+    }
 
     private static string Required(string? value, string name) =>
         string.IsNullOrWhiteSpace(value) ? throw new McpException($"{name} is empty") : value.Trim();

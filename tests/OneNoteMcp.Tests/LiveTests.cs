@@ -549,6 +549,55 @@ public class LiveTests : IClassFixture<LiveNotebook>
         Assert.Equal(0, JsonDocument.Parse(_tools.Search(token)).RootElement.GetProperty("total").GetInt32());
     }
 
+    /// <remarks>
+    /// - Leaves the sections in the test notebook's Recycle Bin, for <see cref="LiveNotebook"/> to delete on a later run
+    /// </remarks>
+    [LiveFact]
+    public void CreatesAndDeletesSections()
+    {
+        var notebookId = _notebook.NotebookId;
+        var token = Guid.NewGuid().ToString("N")[..8];
+        var groupId = JsonDocument.Parse(_tools.CreateSectionGroup(notebookId, $"Live group {token}")).RootElement.GetProperty("section_group_id").GetString()!;
+        var deleted = false;
+        try
+        {
+            Assert.Contains("already exists", Assert.Throws<McpException>(() => _tools.CreateSectionGroup(notebookId, $"LIVE GROUP {token}")).Message);
+            var section = $"Live section {token}";
+            var sectionId = JsonDocument.Parse(_tools.CreateSection(groupId, section)).RootElement.GetProperty("section_id").GetString()!;
+            Assert.Contains("already exists", Assert.Throws<McpException>(() => _tools.CreateSection(groupId, section.ToUpperInvariant())).Message);
+            Assert.Contains("not a Section", Assert.Throws<McpException>(() => _tools.CreateSection(sectionId, "Under a section")).Message);
+
+            // The same name in a nested group, to clash in the Recycle Bin
+            var nestedId = JsonDocument.Parse(_tools.CreateSectionGroup(groupId, "Nested")).RootElement.GetProperty("section_group_id").GetString()!;
+            _tools.CreateSection(nestedId, section);
+            _tools.CreatePageFromMarkdown(sectionId, "# Kept page\n\nx");
+
+            Assert.Contains("moved to the Recycle Bin", _tools.DeleteSection(sectionId));
+            Assert.Contains("already in the Recycle Bin", Assert.Throws<McpException>(() => _tools.DeleteSection(sectionId)).Message);
+            Assert.Equal(1, JsonDocument.Parse(_tools.DeleteSectionGroup(groupId)).RootElement.GetProperty("sections").GetInt32());
+            deleted = true;
+
+            var notebook = XElement.Parse(_client.GetHierarchy(notebookId, Microsoft.Office.Interop.OneNote.HierarchyScope.hsPages));
+            Assert.DoesNotContain(notebook.Descendants(), e => (string?)e.Attribute("ID") == groupId);
+            var bin = notebook.Elements(Hierarchy.One + "SectionGroup").Single(g => (string?)g.Attribute("isRecycleBin") == "true");
+            var binned = bin.Elements(Hierarchy.One + "Section").Where(s => ((string?)s.Attribute("name"))!.StartsWith(section, StringComparison.Ordinal)).ToList();
+            Assert.Equal(2, binned.Count);
+            Assert.Contains(binned, s => s.Elements(Hierarchy.One + "Page").Any(p => (string?)p.Attribute("name") == "Kept page"));
+
+            Assert.Equal("Can't delete the Recycle Bin", Assert.Throws<McpException>(() => _tools.DeleteSectionGroup((string)bin.Attribute("ID")!)).Message);
+            var deletedPages = bin.Elements(Hierarchy.One + "Section").Single(s => (string?)s.Attribute("isDeletedPages") == "true");
+            Assert.Equal("Can't delete Deleted Pages", Assert.Throws<McpException>(() => _tools.DeleteSection((string)deletedPages.Attribute("ID")!)).Message);
+        }
+        finally
+        {
+            // To the Recycle Bin: a section deleted for good before it uploads comes back
+            if (!deleted)
+            {
+                try { _client.DeleteHierarchy(groupId); } catch (McpException) { }
+            }
+        }
+    }
+
     [LiveFact]
     public void ReportsOneNoteErrors()
     {

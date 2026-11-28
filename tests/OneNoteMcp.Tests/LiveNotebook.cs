@@ -11,6 +11,7 @@ namespace OneNoteMcp.Tests;
 /// - OneNote opens the notebook and sections, or creates them on the first run
 /// - Runs reuse the sections: one created and deleted in the same run comes back when OneDrive syncs
 /// - Deletes pages more than an hour old, left by a run that didn't finish
+/// - Deletes Recycle Bin sections last changed more than an hour ago, left by the section tests
 /// </remarks>
 public sealed class LiveNotebook
 {
@@ -31,15 +32,14 @@ public sealed class LiveNotebook
             throw new InvalidOperationException($"Set {FolderVariable} to a OneDrive or SharePoint folder URL, not \"{folder}\": the link tests need web links");
         }
 
-        // OneNoteClient has no OpenHierarchy
-        var app = new Application2Class();
-        app.OpenHierarchy($"{folder}/{NotebookName}", "", out var notebookId, CreateFileType.cftNotebook);
-        app.OpenHierarchy("Live tests.one", notebookId, out var sectionId, CreateFileType.cftSection);
-        app.OpenHierarchy("Live move target.one", notebookId, out var otherSectionId, CreateFileType.cftSection);
-        (NotebookId, SectionId, OtherSectionId) = (notebookId, sectionId, otherSectionId);
         var client = new OneNoteClient();
+        var notebookId = client.OpenHierarchy($"{folder}/{NotebookName}", "", CreateFileType.cftNotebook);
+        var sectionId = client.OpenHierarchy("Live tests.one", notebookId, CreateFileType.cftSection);
+        var otherSectionId = client.OpenHierarchy("Live move target.one", notebookId, CreateFileType.cftSection);
+        (NotebookId, SectionId, OtherSectionId) = (notebookId, sectionId, otherSectionId);
         DeleteLeftovers(client, sectionId);
         DeleteLeftovers(client, otherSectionId);
+        DeleteBinnedSections(client, notebookId);
     }
 
     public string NotebookId { get; } = "";
@@ -59,6 +59,19 @@ public sealed class LiveNotebook
         {
             // One page that won't delete, such as one still syncing, mustn't fail every test
             try { client.DeleteHierarchy((string)page.Attribute("ID")!, permanently: true); } catch (ModelContextProtocol.McpException) { }
+        }
+    }
+
+    /// <summary>Recycle Bin sections last changed more than an hour ago, so a run in progress keeps its own. Deleting one there deletes it for good.</summary>
+    private static void DeleteBinnedSections(OneNoteClient client, string notebookId)
+    {
+        var cutoff = DateTime.UtcNow.AddHours(-1);
+        var binned = XElement.Parse(client.GetHierarchy(notebookId, HierarchyScope.hsSections)).Descendants(Hierarchy.One + "Section")
+            .Where(s => (string?)s.Attribute("isInRecycleBin") == "true" && (string?)s.Attribute("isDeletedPages") != "true")
+            .Where(s => DateTime.TryParse((string?)s.Attribute("lastModifiedTime"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var modified) && modified < cutoff);
+        foreach (var section in binned)
+        {
+            try { client.DeleteHierarchy((string)section.Attribute("ID")!); } catch (ModelContextProtocol.McpException) { }
         }
     }
 }

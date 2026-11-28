@@ -15,6 +15,14 @@
 - OneNote empties Deleted Pages after 60 days. (OneNote's docs)
 - Unverified: in a notebook with page history turned off, a delete may skip Deleted Pages.
 
+## Sections and section groups
+
+- `DeleteHierarchy(sectionId)` moves a section and its pages to the notebook's Recycle Bin. The section keeps its ID. (test: `CreatesAndDeletesSections`)
+- `DeleteHierarchy(sectionGroupId)` moves the group's sections, nested ones too, into the Recycle Bin loose, and removes the group. A section whose name is already there gets a number: "Notes 2". (test: `CreatesAndDeletesSections` checks the move; probe for the rename)
+- `DeleteHierarchy` on a section in the Recycle Bin deletes it for good. (probe)
+- `DeleteHierarchy` on the Recycle Bin group deletes it with everything in it. OneNote makes a new one, with a new ID, on the next delete. (probe)
+- Unverified: OneNote empties the Recycle Bin of sections after 60 days, as it does Deleted Pages.
+
 ## Recycle Bin markers
 
 - A page in Deleted Pages has `isInRecycleBin="true"` in the hierarchy. (test: `DeletesPagesOnly`)
