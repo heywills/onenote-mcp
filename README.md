@@ -1,6 +1,6 @@
 # OneNote MCP server
 
-An MCP server that lets AI agents read, search, create, edit, append to, move, and delete pages in OneNote desktop notebooks.
+An MCP server that lets AI agents read, search, create, edit, append to, move, and delete pages, and create and delete sections and section groups, in OneNote desktop notebooks.
 
 ## Background
 
@@ -88,6 +88,10 @@ Ask in plain language. For example:
 | `onenote_append_to_page` | Add Markdown or HTML to the bottom of a page |
 | `onenote_move_page` | Move a page and its subpages to another section or notebook, or to another place in its section |
 | `onenote_delete_page` | Move a page to Deleted Pages |
+| `onenote_create_section` | New section in a notebook or section group |
+| `onenote_create_section_group` | New section group in a notebook or section group |
+| `onenote_delete_section` | Move a section to the Recycle Bin |
+| `onenote_delete_section_group` | Move a section group's sections to the Recycle Bin |
 
 ### Reading pages
 
@@ -158,6 +162,14 @@ Search matches page titles that contain every query word, then page text through
 ### Deleting pages
 
 `onenote_delete_page` moves a page to its notebook's Deleted Pages, where OneNote keeps it for 60 days. It refuses sections and notebooks. The page's subpages stay in the section.
+
+### Sections and section groups
+
+`onenote_create_section` and `onenote_create_section_group` refuse a name already used in that notebook or group, ignoring case.
+
+`onenote_delete_section` and `onenote_delete_section_group` move sections to the notebook's Recycle Bin, where OneNote keeps them for 60 days.
+- A deleted group's sections, nested ones too, go there loose, without the group. OneNote renames one whose name is already there.
+- They refuse the Recycle Bin, Deleted Pages, and sections already in the Recycle Bin. OneNote deletes those for good.
 
 ## Limits
 

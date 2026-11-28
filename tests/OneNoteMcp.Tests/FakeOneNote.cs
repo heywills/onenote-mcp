@@ -81,6 +81,17 @@ internal sealed class FakeOneNote : IOneNoteClient
         HierarchyUpdate(xml);
     }
 
+    public Func<string, string, CreateFileType, string> Open { get; set; } = (_, _, _) => throw NotSet("OpenHierarchy");
+
+    /// <summary>Every OpenHierarchy call, in order</summary>
+    public List<(string Path, string ParentId, CreateFileType Type)> Opened { get; } = [];
+
+    public string OpenHierarchy(string path, string parentId, CreateFileType type)
+    {
+        Opened.Add((path, parentId, type));
+        return Open(path, parentId, type);
+    }
+
     public void DeleteHierarchy(string objectId, bool permanently = false)
     {
         Deleted.Add((objectId, permanently));

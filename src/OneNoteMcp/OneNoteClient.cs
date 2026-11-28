@@ -68,6 +68,10 @@ public sealed class OneNoteClient : IOneNoteClient
         Call(app => { app.UpdateHierarchy(xml, XMLSchema.xs2013); return 0; });
 
     /// <inheritdoc/>
+    public string OpenHierarchy(string path, string parentId, CreateFileType type) =>
+        Call(app => { app.OpenHierarchy(path, parentId, out string id, type); return id; });
+
+    /// <inheritdoc/>
     public void DeleteHierarchy(string objectId, bool permanently = false) =>
         Call(app => { app.DeleteHierarchy(objectId, DateTime.MinValue, permanently); return 0; });
 
