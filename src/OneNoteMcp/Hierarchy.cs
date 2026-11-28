@@ -66,7 +66,7 @@ public static partial class Hierarchy
     /// <summary>The words a title must contain, without quotes, parentheses, a trailing <c>*</c>, <c>AND</c>, or a lone <c>-</c> or <c>+</c>. Null when titles aren't searched.</summary>
     /// <remarks>
     /// - A query with <c>OR</c>, <c>NOT</c>, a <c>-word</c>, a <c>+word</c>, or a property filter such as <c>title:plan</c> is text search only. Matching those in titles would need a parser for the Windows Search syntax.
-    /// - A lone <c>-</c> or <c>+</c> and parentheses are dropped, so a copied title such as "Nick Bushnell - 1:1 (draft)" still matches.
+    /// - A lone <c>-</c> or <c>+</c> and parentheses are dropped, so a copied title such as "Ann Lee - 1:1 (draft)" still matches.
     /// </remarks>
     public static IReadOnlyList<string>? TitleWords(string query)
     {
@@ -86,7 +86,7 @@ public static partial class Hierarchy
     /// <summary>Whether a query word is Windows Search syntax that title matching can't follow.</summary>
     /// <remarks>
     /// - Checked inside parentheses and quotes, so <c>(NOT draft)</c> is syntax.
-    /// - A lone <c>-</c> or <c>+</c>, or one before a symbol, as in a copied "Mike + Nick" or "Mike -> Nick" title, isn't.
+    /// - A lone <c>-</c> or <c>+</c>, or one before a symbol, as in a copied "Ann + Raj" or "Ann -> Raj" title, isn't.
     /// </remarks>
     private static bool IsSearchSyntax(string word)
     {
