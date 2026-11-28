@@ -2,7 +2,7 @@
 
 ## Reading
 
-- `GetBinaryPageContent(pageId, callbackId)` returns the image as base64. The callback ID comes from the `CallbackID` element in `piBasic` page XML. (test: `EditsAnOutlineWithAnImage`; `ReturnsImages` when `ONENOTE_LIVE_IMAGE_LINK` is set)
+- `GetBinaryPageContent(pageId, callbackId)` returns the image as base64. The callback ID comes from the `CallbackID` element in `piBasic` page XML. (test: `EditsAnOutlineWithAnImage`, `ReturnsImages`)
 - An image that hasn't synced can come back empty, or fail with `0x8004200F`. (probe)
 - OneNote can keep an image's recognized text (`OCRData`) without the image, as on older cloud notebooks. (probe)
 - Callback IDs stay the same between reads of an unchanged page. (test: `EditsAnOutlineWithAnImage`)

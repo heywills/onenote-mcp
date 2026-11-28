@@ -195,13 +195,13 @@ Run the tests:
 dotnet test
 ```
 
-Live tests run against OneNote desktop when `ONENOTE_LIVE_SECTION` names a test section. They create pages there and delete them permanently. The delete test leaves its page in Deleted Pages, because OneNote refuses deletes from there.
+Live tests run against OneNote desktop when `ONENOTE_LIVE_FOLDER` names a OneDrive or SharePoint folder. They use the `onenote-mcp live tests` notebook there, and create it on the first run. Their pages are deleted permanently, except the delete test's page, which stays in Deleted Pages.
 
 ```powershell
-$env:ONENOTE_LIVE_SECTION = "My Notebook/Test section"; dotnet test
+$env:ONENOTE_LIVE_FOLDER = "https://contoso-my.sharepoint.com/personal/me_contoso_com/Documents/OneNote"; dotnet test
 ```
 
-Set `ONENOTE_LIVE_IMAGE_LINK` to a "Copy link to page" link for a page with images to also test images.
+The folder must be a web URL: `onenote_get_page_by_link` doesn't read local notebook links.
 
 The build treats code complexity analyzer findings as warnings. Keep it at 0 warnings.
 
