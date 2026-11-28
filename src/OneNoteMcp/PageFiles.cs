@@ -219,7 +219,7 @@ public static partial class PageFiles
         }
     }
 
-    private static bool IsDevicePath(string path) => path.StartsWith(@"\\.\") || path.StartsWith(@"\\?\");
+    public static bool IsDevicePath(string path) => path.StartsWith(@"\\.\") || path.StartsWith(@"\\?\");
 
     /// <summary>Rejects file names Windows changes, can't hold, or reserves for devices.</summary>
     /// <remarks>

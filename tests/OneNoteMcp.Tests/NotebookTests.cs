@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
@@ -95,19 +96,31 @@ public sealed class NotebookTests : IDisposable
     }
 
     [Fact]
-    public void RefusesAFolderInOneDrive()
+    public void RefusesAFolderInOneDrive() =>
+        RefusesInOneDrive(_folder, Path.Combine(_folder, "Work"));
+
+    [Fact]
+    public void RefusesALinkIntoOneDrive()
     {
-        const string variable = "OneDriveConsumer";
-        var saved = Environment.GetEnvironmentVariable(variable);
-        Environment.SetEnvironmentVariable(variable, _folder);
+        var oneDrive = Path.Combine(_folder, "OneDrive");
+        var link = Path.Combine(_folder, "Link");
+        Directory.CreateDirectory(oneDrive);
+
+        // A junction needs no admin rights, unlike a symbolic link
+        using (var mklink = Process.Start(new ProcessStartInfo("cmd", $"/c mklink /J \"{link}\" \"{oneDrive}\"") { CreateNoWindow = true, UseShellExecute = false })!)
+        {
+            mklink.WaitForExit();
+        }
+
         try
         {
-            Assert.Contains("OneDrive web URL", Assert.Throws<McpException>(() => _tools.CreateNotebook(Path.Combine(_folder, "Work"))).Message);
-            Assert.Empty(_oneNote.Opened);
+            Assert.True(Directory.Exists(link));
+            RefusesInOneDrive(oneDrive, Path.Combine(link, "Work"));
         }
         finally
         {
-            Environment.SetEnvironmentVariable(variable, saved);
+            // A recursive delete can't remove a junction
+            Directory.Delete(link);
         }
     }
 
@@ -115,8 +128,15 @@ public sealed class NotebookTests : IDisposable
     [InlineData(" ", "path is empty")]
     [InlineData("Work", "path must be an https:// OneDrive or SharePoint URL, or an absolute local folder path")]
     [InlineData("http://x.test/Work", "path must be an https:// OneDrive or SharePoint URL, or an absolute local folder path")]
+    [InlineData("https://x.test/OneNote/Work?csf=1&web=1", "path must be the notebook's folder URL, without a query string such as ?web=1")]
+    [InlineData("https://x.test/OneNote/Work#top", "path must be the notebook's folder URL, without a query string such as ?web=1")]
+    [InlineData("https://x.test/_layouts/15/Doc.aspx", "path is a page or file link. Pass the notebook's folder URL.")]
+    [InlineData("https://x.test/", "path needs the notebook's folder name at the end")]
     [InlineData("C:\\", "path needs the notebook's folder name at the end")]
     [InlineData("\\\\server\\share\\", "path needs the notebook's folder name at the end")]
+    [InlineData("\\\\?\\C:\\Work", "path must be a folder path, not a device path: \"\\\\?\\C:\\Work\"")]
+    [InlineData("C:\\NUL", "path must be a folder path, not a device path: \"C:\\NUL\"")]
+    [InlineData("C:\\a*b", "path has a character a folder name can't hold: \"C:\\a*b\"")]
     public void RefusesABadPath(string path, string error)
     {
         Assert.Equal(error, Assert.Throws<McpException>(() => _tools.CreateNotebook(path)).Message);
@@ -131,6 +151,31 @@ public sealed class NotebookTests : IDisposable
         Assert.Equal(["nb"], _oneNote.Closed);
         Assert.Equal("closed", result.GetProperty("status").GetString());
         Assert.Equal($"{Url}/", result.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public void SaysAlreadyOpenWhateverTheIdCase()
+    {
+        _oneNote.Open = (_, _, _) => "OLD";
+
+        Assert.Equal("already open", JsonDocument.Parse(_tools.CreateNotebook(Url)).RootElement.GetProperty("status").GetString());
+    }
+
+    /// <summary>Sets OneDrive's folder for the call, so the test doesn't depend on the machine's.</summary>
+    private void RefusesInOneDrive(string oneDrive, string path)
+    {
+        const string variable = "OneDriveConsumer";
+        var saved = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, oneDrive);
+        try
+        {
+            Assert.Contains("OneDrive web URL", Assert.Throws<McpException>(() => _tools.CreateNotebook(path)).Message);
+            Assert.Empty(_oneNote.Opened);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, saved);
+        }
     }
 
     [Theory]

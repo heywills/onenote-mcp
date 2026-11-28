@@ -633,7 +633,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
                 try { _client.CloseNotebook(id); } catch (McpException) { }
             }
 
-            try { Directory.Delete(folder, recursive: true); } catch (IOException) { }
+            try { Directory.Delete(folder, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 
