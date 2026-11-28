@@ -78,6 +78,7 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
     /// <param name="deletes">The outlines and images to delete, with their names</param>
     /// <returns>The names of what it deleted</returns>
     /// <remarks>
+    /// - The deletes reuse the read's time: API edits, such as the update, don't move it.
     /// - A failed delete leaves the update in place, so the error says what was done.
     /// </remarks>
     private List<string> Apply(string pageId, XElement page, XElement work, XElement? title, List<XElement> outlines, int added, Dictionary<string, string> deletes)
@@ -87,7 +88,15 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
         {
             var update = new XElement(One + "Page", page.Attribute("ID"),
                 work.Elements(One + "TagDef"), work.Elements(One + "QuickStyleDef"), title, outlines, work.Elements(One + "Outline").Where(o => o.Attribute("objectID") is null));
-            oneNote.UpdatePageContent(update.ToString(SaveOptions.DisableFormatting), lastModified);
+            try
+            {
+                oneNote.UpdatePageContent(update.ToString(SaveOptions.DisableFormatting), lastModified);
+            }
+            // Other errors, such as a dropped connection, may come after OneNote applied it
+            catch (McpException e) when (!PageAppender.IsRefusal(e))
+            {
+                throw new McpException($"The edit may have been applied: {e.Message} Save the page again to check before another edit.", e);
+            }
         }
 
         var deleted = new List<string>();
@@ -153,6 +162,12 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
     /// <summary>The outline built from a region's text, with the ID of the one it replaces.</summary>
     private static XElement Rebuild(XElement work, PageEditFile.Region region, bool html, Func<string, long, byte[]?>? loadImage, XElement old, ref (int Embedded, int Linked) images)
     {
+        // The text that stands for an image that couldn't be saved, whatever the marker says
+        if (ImageProblem().IsMatch(region.Body))
+        {
+            throw new McpException($"Can't change {Name(old)}: an image on it couldn't be saved or can't be added again, so it would be lost. Leave the outline as saved.");
+        }
+
         var made = Build(work, region.Body, html, loadImage, ref images);
         if (made.Count != 1)
         {
@@ -161,10 +176,10 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
                 : $"The new text for {Name(old)} makes {made.Count} outlines. Put each placed div under a marker of its own.");
         }
 
-        // A saved image that stays a link, such as a type OneNote can't take, would replace the image
-        if (made[0].Descendants(One + "T").Any(t => SavedImageLink().IsMatch(t.Value)))
+        // A saved image that isn't embedded again, such as a type OneNote can't take or one inside a link, would be lost
+        if (made[0].Descendants(One + "Image").Count() < SavedImage().Count(region.Body))
         {
-            throw new McpException($"Can't change {Name(old)}: an image on it can't be added again, so it would become a link. Leave the outline as saved.");
+            throw new McpException($"Can't change {Name(old)}: an image on it couldn't be saved or can't be added again, so it would be lost. Leave the outline as saved.");
         }
 
         made[0].SetAttributeValue("objectID", region.Id);
@@ -204,7 +219,11 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
             ? $"the outline starting \"{(line.Length > 60 ? $"{line[..60]}…" : line)}\""
             : "an outline with no text";
 
-    /// <summary>A link to an image <see cref="PageEditFile"/> saved, such as <c>page_images/image-2.png</c>.</summary>
-    [GeneratedRegex(@"href=""[^""]*_images/image-\d+\.\w+""")]
-    private static partial Regex SavedImageLink();
+    /// <summary>An image <see cref="PageEditFile"/> saved, such as <c>![Image 2](page_images/image-2.png)</c> or its <c>img</c>. Not a plain link to one.</summary>
+    [GeneratedRegex(@"(!\[[^\]]*\]\(|<img[^>]*\bsrc="")[^)""]*_images/image-\d+\.\w+")]
+    private static partial Regex SavedImage();
+
+    /// <summary>The text an image that couldn't be saved or shown leaves, such as <c>[Image 2: OneNote hasn't downloaded…]</c> or <c>Image 2: unsupported type</c>.</summary>
+    [GeneratedRegex(@"(\[|>)Image \d+: ")]
+    private static partial Regex ImageProblem();
 }

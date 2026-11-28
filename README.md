@@ -124,7 +124,7 @@ Save the page with `onenote_get_page` and `edit=true`, change the file, then pas
 - An outline saved with no text, such as ink, stays. Edits don't move outlines: a changed one stays where it is.
 - Text before the first marker, or under a bare `<!-- onenote-outline -->`, goes in a new outline at the bottom. Change the title to rename the page.
 - Only changed outlines are rewritten. Their paragraphs are recreated, so links to them break. From Markdown, they lose what Markdown can't hold, such as colors: use `format=html` to keep it.
-- Refuses outlines with ink, attached files, audio, video, or images that couldn't be saved.
+- Refuses outlines with ink, attached files, audio, or video. Outlines with images that couldn't be saved, or can't be added again, can be deleted but not changed.
 - Refuses outlines that changed in OneNote since the save, by comparing each outline's content with a hash in the file. Save the page again before another edit.
 - Images outside any outline can be deleted, not changed.
 - The result's `deleted` names each deleted outline and image by its first line of text.

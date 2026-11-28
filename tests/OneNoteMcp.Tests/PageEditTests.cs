@@ -259,16 +259,71 @@ public sealed class PageEditTests : IDisposable
         Assert.Equal(["note"], _oneNote.DeletedContent);
     }
 
-    [Fact]
-    public void RefusesAChangeThatWouldTurnASavedImageIntoALink()
+    [Theory]
+    [InlineData("markdown")]
+    [InlineData("html")]
+    public void RefusesAChangeThatWouldTurnASavedImageIntoALink(string format)
     {
-        _page = _page.Replace("<one:T><![CDATA[Main text]]></one:T>", """<one:T><![CDATA[Main text]]></one:T><one:Image><one:CallbackID callbackID="odd"/></one:Image>""");
+        ImageInMain("odd");
         var png = _oneNote.Image;
         _oneNote.Image = (page, id) => id == "odd" ? [1, 2, 3] : png(page, id);
+        Assert.Equal(LostImage, RefusalAfter(format, t => t.Replace("Main text", "Main text changed")));
+    }
+
+    private const string LostImage = "Can't change the outline starting \"Main text\": an image on it couldn't be saved or can't be added again, so it would be lost. Leave the outline as saved.";
+
+    private string RefusalAfter(string format, Func<string, string> change)
+    {
+        var path = Save(format);
+        Change(path, change);
+        return Refusal(path);
+    }
+
+    /// <summary>Adds an image to the main outline, with its callback ID.</summary>
+    private void ImageInMain(string callbackId) =>
+        _page = _page.Replace("<one:T><![CDATA[Main text]]></one:T>", $"""<one:T><![CDATA[Main text]]></one:T><one:Image><one:CallbackID callbackID="{callbackId}"/></one:Image>""");
+
+    [Fact]
+    public void RefusesAChangeToAnOutlineWhoseImageDownloadedSinceTheSave()
+    {
+        ImageInMain("late");
+        var downloaded = false;
+        var png = _oneNote.Image;
+        _oneNote.Image = (page, id) => id == "late" && !downloaded ? throw new McpException("Not downloaded") : png(page, id);
+        var path = Save();
+        downloaded = true;
+        Change(path, t => t.Replace(" locked=\"an image on it couldn't be saved\"", "").Replace("Main text", "Main text changed"));
+
+        Assert.Equal(LostImage, Refusal(path));
+    }
+
+    [Theory]
+    [InlineData("markdown", "![Image 1](page_images/image-1.png)", "[![Image 1](page_images/image-1.png)](https://x.test)")]
+    [InlineData("html", "<img src=\"page_images/image-1.png\" alt=\"Image 1\">", "<a href=\"https://x.test\"><img src=\"page_images/image-1.png\" alt=\"Image 1\"></a>")]
+    public void RefusesAChangeThatPutsASavedImageInALink(string format, string image, string linked)
+    {
+        ImageInMain("cb2");
+        Assert.Equal(LostImage, RefusalAfter(format, t => t.Replace(image, linked).Replace("Main text", "Main text changed")));
+    }
+
+    [Fact]
+    public void ChangesAnOutlineWithAPlainLinkToAnOldImage()
+    {
+        _page = _page.Replace("<![CDATA[Main text]]>", """<![CDATA[Main text <a href="old_images/image-9.png">old</a>]]>""");
         var path = Save();
         Change(path, t => t.Replace("Main text", "Main text changed"));
 
-        Assert.Equal("Can't change the outline starting \"Main text\": an image on it can't be added again, so it would become a link. Leave the outline as saved.", Refusal(path));
+        Assert.Equal(1, Edit(path).GetProperty("changed").GetInt32());
+    }
+
+    [Fact]
+    public void SaysAnEditMayHaveBeenAppliedWhenTheConnectionDrops()
+    {
+        _oneNote.Update = _ => throw new McpException("The remote procedure call failed.", new System.Runtime.InteropServices.COMException("x", unchecked((int)0x800706BE)));
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        Assert.StartsWith("The edit may have been applied: The remote procedure call failed.", Refusal(path));
     }
 
     [Fact]

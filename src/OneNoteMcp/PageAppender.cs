@@ -45,6 +45,9 @@ public sealed class PageAppender(IOneNoteClient oneNote)
             append.Joined ? "end of the bottom outline" : "new outline at the bottom", append.Embedded, append.Linked);
     }
 
+    /// <summary>Whether OneNote refused an update, which then changed nothing.</summary>
+    public static bool IsRefusal(McpException e) => e.InnerException is { } inner && Refusals.Contains((uint)inner.HResult);
+
     /// <summary>The page's hierarchy entry. Refuses a non-page, or a page in Deleted Pages.</summary>
     public static XElement ReadPage(IOneNoteClient oneNote, string pageId)
     {
@@ -72,7 +75,7 @@ public sealed class PageAppender(IOneNoteClient oneNote)
             return true;
         }
         // Other errors, such as a dropped connection, may come after OneNote applied it
-        catch (McpException e) when (e.InnerException is { } inner && Refusals.Contains((uint)inner.HResult))
+        catch (McpException e) when (IsRefusal(e))
         {
             return false;
         }
