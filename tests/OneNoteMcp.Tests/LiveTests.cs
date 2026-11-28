@@ -616,6 +616,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
             Assert.Equal("Live notebook", created.GetProperty("name").GetString());
             Assert.Equal("already open", JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement.GetProperty("status").GetString());
             _tools.CreateSection(id, "Kept");
+            Assert.NotEmpty(Directory.EnumerateFiles(path, "*.onetoc2"));
 
             Assert.Equal("closed", JsonDocument.Parse(_tools.CloseNotebook(id)).RootElement.GetProperty("status").GetString());
             Assert.DoesNotContain(id, _tools.ListNotebooks(), StringComparison.Ordinal);

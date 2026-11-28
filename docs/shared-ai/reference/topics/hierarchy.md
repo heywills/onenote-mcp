@@ -11,7 +11,7 @@
 - A local folder path also works, and the new notebook gets its own Deleted Pages. (probe)
 - An open notebook's path, with a trailing slash or other case, returns its ID. (probe)
 - Any folder becomes a notebook, even one with other files. A missing parent folder is created. A relative path fails with `0x80042006`. (probe)
-- A new local notebook's folder stays empty until a section is added. Then it has a `.onetoc2` file. (probe; test: `CreatesAndClosesNotebooks` checks the `.onetoc2`)
+- A new local notebook's folder stays empty until a section is added. Then it has a `.onetoc2` file. (probe; test: `CreatesAndClosesNotebooks` checks the `.onetoc2` after a section)
 - A reopened OneDrive notebook lists no sections at first. They appear within seconds. (probe)
 - COM can't delete a notebook. `CloseNotebook` only removes it from the list. (probe)
 - A closed notebook's ID is gone. Reopening it gives a new ID. (test: `CreatesAndClosesNotebooks`)

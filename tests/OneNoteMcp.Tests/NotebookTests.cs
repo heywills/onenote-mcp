@@ -53,6 +53,12 @@ public sealed class NotebookTests : IDisposable
     }
 
     [Fact]
+    public void TreatsAnyUrlTheParserTakesAsAUrl()
+    {
+        Assert.Equal("created or opened", JsonDocument.Parse(_tools.CreateNotebook("https:\\/x.test/Docs/Work")).RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public void SaysWhenTheNotebookIsAlreadyOpen()
     {
         _oneNote.Open = (_, _, _) => "old";

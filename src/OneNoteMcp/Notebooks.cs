@@ -28,8 +28,8 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
 
     public NotebookResult Open(string path)
     {
-        path = CheckPath(path);
-        var status = IsWebUrl(path) ? "created or opened" : LocalStatus(path);
+        (path, var web) = CheckPath(path);
+        var status = web ? "created or opened" : LocalStatus(path);
         var open = XElement.Parse(oneNote.GetHierarchy("", HierarchyScope.hsNotebooks)).Elements(One + "Notebook").Select(nb => Attr(nb, "ID")).ToList();
         var id = oneNote.OpenHierarchy(path, "", CreateFileType.cftNotebook);
         if (open.Any(o => PageMoves.SameId(o, id)))
@@ -53,7 +53,8 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
         return new NotebookResult(id, Attr(notebook, "name"), Attr(notebook, "path"), "closed");
     }
 
-    private static string CheckPath(string path)
+    /// <returns>The checked path, and whether it's a web URL</returns>
+    private static (string Path, bool Web) CheckPath(string path)
     {
         path = (path ?? "").Trim();
         if (path.Length == 0)
@@ -61,7 +62,7 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
             throw new McpException("path is empty");
         }
 
-        return Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? CheckUrl(uri, path) : CheckLocalPath(path);
+        return Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? (CheckUrl(uri, path), true) : (CheckLocalPath(path), false);
     }
 
     /// <summary>The folder URL without a trailing slash.</summary>
@@ -127,8 +128,6 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
     private static partial Regex FileUrl();
 
     private static McpException NoFolderName() => new("path needs the notebook's folder name at the end");
-
-    private static bool IsWebUrl(string path) => path.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>created or opened, for a local folder.</summary>
     private static string LocalStatus(string path)
