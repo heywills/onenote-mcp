@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
@@ -15,15 +16,13 @@ public sealed record NotebookResult(string Id, string Name, string Path, string 
 /// <remarks>
 /// - <c>OpenHierarchy</c> opens the notebook at a path, or makes any folder a notebook, so a local folder with other files is refused.
 /// - For a web URL, OneNote doesn't say whether the notebook existed. An opened one lists its sections only after it syncs.
-/// - A local path under OneDrive, even through a short name or link, is refused: OneDrive's file sync and OneNote's own sync conflict.
+/// - A local path in a OneDrive or synced SharePoint folder is refused: OneDrive's file sync and OneNote's own sync conflict.
 /// - A local notebook's folder stays empty until it has a section, so one reopened before then reads as created.
 /// - Closing leaves the files. COM can't delete a notebook. A reopened notebook gets a new ID.
 /// </remarks>
-public sealed class Notebooks(IOneNoteClient oneNote)
+public sealed partial class Notebooks(IOneNoteClient oneNote)
 {
     private const string NotebookFileExtension = ".onetoc2";
-
-    private static readonly string[] OneDriveVariables = ["OneDrive", "OneDriveCommercial", "OneDriveConsumer"];
 
     private static readonly char[] BadNameChars = [.. System.IO.Path.GetInvalidFileNameChars().Where(c => c != '\\')];
 
@@ -73,9 +72,10 @@ public sealed class Notebooks(IOneNoteClient oneNote)
             throw new McpException("path must be the notebook's folder URL, without a query string such as ?web=1");
         }
 
-        if (uri.AbsolutePath.Contains("/_layouts/", StringComparison.OrdinalIgnoreCase))
+        // Share links look like /:f:/g/personal/me/EaBcD123
+        if (uri.AbsolutePath.Contains("/_layouts/", StringComparison.OrdinalIgnoreCase) || ShareLink().IsMatch(uri.AbsolutePath))
         {
-            throw new McpException("path is a page or file link. Pass the notebook's folder URL.");
+            throw new McpException("path is a page, file, or share link. Pass the notebook's folder URL.");
         }
 
         return uri.AbsolutePath.Trim('/').Length == 0 ? throw NoFolderName() : path.TrimEnd('/');
@@ -111,9 +111,11 @@ public sealed class Notebooks(IOneNoteClient oneNote)
             throw NoFolderName();
         }
 
-        // Also keeps wildcards out of RealPath's folder lookups
         return full[root.Length..].IndexOfAny(BadNameChars) >= 0 ? throw new McpException($"path has a character a folder name can't hold: \"{path}\"") : full;
     }
+
+    [GeneratedRegex("^/:[a-z]:/", RegexOptions.IgnoreCase)]
+    private static partial Regex ShareLink();
 
     private static McpException NoFolderName() => new("path needs the notebook's folder name at the end");
 
@@ -124,9 +126,9 @@ public sealed class Notebooks(IOneNoteClient oneNote)
     {
         try
         {
-            if (UnderOneDrive(path) is { } root)
+            if (OneDriveFolders.Containing(path) is { } root)
             {
-                throw new McpException($"path is in OneDrive's synced folder ({root}). Pass the folder's OneDrive web URL instead, so OneNote syncs the notebook itself.");
+                throw new McpException($"path is in a folder OneDrive syncs ({root}). Pass the folder's OneDrive or SharePoint web URL instead, so OneNote syncs the notebook itself.");
             }
 
             if (File.Exists(path))
@@ -147,29 +149,5 @@ public sealed class Notebooks(IOneNoteClient oneNote)
         {
             throw new McpException($"Can't read \"{path}\": {e.Message}", e);
         }
-    }
-
-    private static string? UnderOneDrive(string path)
-    {
-        var real = RealPath(path) + "\\";
-        return OneDriveVariables
-            .Select(Environment.GetEnvironmentVariable)
-            .Where(root => !string.IsNullOrWhiteSpace(root))
-            .FirstOrDefault(root => real.StartsWith(RealPath(System.IO.Path.TrimEndingDirectorySeparator(root!)) + "\\", StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>The path with 8.3 short names expanded and links followed, as far as its folders exist.</summary>
-    private static string RealPath(string full)
-    {
-        var current = System.IO.Path.GetPathRoot(full)!;
-        foreach (var part in full[current.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var match = Directory.Exists(current) ? new DirectoryInfo(current).EnumerateDirectories(part).FirstOrDefault() : null;
-            current = match is null ? System.IO.Path.Combine(current, part)
-                : match.LinkTarget is null ? match.FullName
-                : match.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? match.FullName;
-        }
-
-        return current;
     }
 }

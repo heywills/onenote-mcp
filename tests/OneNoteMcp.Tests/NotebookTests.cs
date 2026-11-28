@@ -110,11 +110,11 @@ public sealed class NotebookTests : IDisposable
         using (var mklink = Process.Start(new ProcessStartInfo("cmd", $"/c mklink /J \"{link}\" \"{oneDrive}\"") { CreateNoWindow = true, UseShellExecute = false })!)
         {
             mklink.WaitForExit();
+            Assert.Equal(0, mklink.ExitCode);
         }
 
         try
         {
-            Assert.True(Directory.Exists(link));
             RefusesInOneDrive(oneDrive, Path.Combine(link, "Work"));
         }
         finally
@@ -124,13 +124,56 @@ public sealed class NotebookTests : IDisposable
         }
     }
 
+    [Fact]
+    public void RefusesAFolderWhenOneDriveIsADriveRoot() =>
+        RefusesInOneDrive(Path.GetPathRoot(_folder)!, Path.Combine(_folder, "Work"));
+
+    [Fact]
+    public void RefusesAShortNameIntoOneDrive()
+    {
+        var oneDrive = Path.Combine(_folder, "OneDrive Long Name");
+        Directory.CreateDirectory(oneDrive);
+        var shortName = ShortPath(oneDrive);
+        // 8.3 names are off on this volume
+        if (shortName == oneDrive)
+        {
+            return;
+        }
+
+        RefusesInOneDrive(shortName, Path.Combine(oneDrive, "Work"));
+    }
+
+    /// <summary>Every synced SharePoint library this machine has, which the environment variables don't name.</summary>
+    [Fact]
+    public void RefusesASyncedLibrary()
+    {
+        using var accounts = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\OneDrive\Accounts");
+        var libraries = (accounts?.GetSubKeyNames() ?? [])
+            .Select(name => accounts!.OpenSubKey($@"{name}\ScopeIdToMountPointPathCache"))
+            .SelectMany(key => key is null ? [] : key.GetValueNames().Select(v => (string)key.GetValue(v)!))
+            .ToList();
+        Assert.All(libraries, library =>
+            Assert.Contains("folder OneDrive syncs", Assert.Throws<McpException>(() => _tools.CreateNotebook(Path.Combine(library, "Work"))).Message));
+        Assert.Empty(_oneNote.Opened);
+    }
+
+    private static string ShortPath(string path)
+    {
+        var buffer = new System.Text.StringBuilder(1024);
+        return GetShortPathName(path, buffer, buffer.Capacity) > 0 ? buffer.ToString() : path;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetShortPathName(string longPath, System.Text.StringBuilder shortPath, int bufferLength);
+
     [Theory]
     [InlineData(" ", "path is empty")]
     [InlineData("Work", "path must be an https:// OneDrive or SharePoint URL, or an absolute local folder path")]
     [InlineData("http://x.test/Work", "path must be an https:// OneDrive or SharePoint URL, or an absolute local folder path")]
     [InlineData("https://x.test/OneNote/Work?csf=1&web=1", "path must be the notebook's folder URL, without a query string such as ?web=1")]
     [InlineData("https://x.test/OneNote/Work#top", "path must be the notebook's folder URL, without a query string such as ?web=1")]
-    [InlineData("https://x.test/_layouts/15/Doc.aspx", "path is a page or file link. Pass the notebook's folder URL.")]
+    [InlineData("https://x.test/_layouts/15/Doc.aspx", "path is a page, file, or share link. Pass the notebook's folder URL.")]
+    [InlineData("https://x.test/:f:/g/personal/me/EaBcD123", "path is a page, file, or share link. Pass the notebook's folder URL.")]
     [InlineData("https://x.test/", "path needs the notebook's folder name at the end")]
     [InlineData("C:\\", "path needs the notebook's folder name at the end")]
     [InlineData("\\\\server\\share\\", "path needs the notebook's folder name at the end")]
@@ -169,7 +212,7 @@ public sealed class NotebookTests : IDisposable
         Environment.SetEnvironmentVariable(variable, oneDrive);
         try
         {
-            Assert.Contains("OneDrive web URL", Assert.Throws<McpException>(() => _tools.CreateNotebook(path)).Message);
+            Assert.Contains("folder OneDrive syncs", Assert.Throws<McpException>(() => _tools.CreateNotebook(path)).Message);
             Assert.Empty(_oneNote.Opened);
         }
         finally
