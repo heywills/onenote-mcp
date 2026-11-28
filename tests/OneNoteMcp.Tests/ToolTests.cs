@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Xml.Linq;
 using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -324,6 +325,71 @@ public sealed class ToolTests : IDisposable
     [InlineData(A, null, "sectionId is empty")]
     public void RefusesEmptyIds(string? pageId, string? sectionId, string error) =>
         Assert.Equal(error, Assert.Throws<McpException>(() => _tools.MovePage(pageId!, sectionId!, null!)).Message);
+
+    /// <summary>A page with one outline, as OneNote reads it.</summary>
+    private const string AppendPage = $"""
+        <one:Page xmlns:one="{FakeOneNote.Ns}" ID="page" name="P">
+          <one:Title><one:OE><one:T><![CDATA[P]]></one:T></one:OE></one:Title>
+          <one:Outline objectID="main"><one:Position x="36" y="80" z="0"/><one:Size width="300" height="100"/>
+            <one:OEChildren><one:OE objectID="oe"><one:T><![CDATA[Old]]></one:T></one:OE></one:OEChildren></one:Outline>
+        </one:Page>
+        """;
+
+    private void AppendablePage(string attributes = "")
+    {
+        _oneNote.Hierarchy = (id, scope) => id == "page" && scope == HierarchyScope.hsSelf
+            ? $"""<one:Page xmlns:one="{FakeOneNote.Ns}" ID="page" name="P" {attributes}/>"""
+            : throw new InvalidOperationException($"Unexpected {id} {scope}");
+        _oneNote.PageContent = Only("page", AppendPage);
+    }
+
+    [Fact]
+    public void AppendsMarkdownToTheBottomOutline()
+    {
+        AppendablePage();
+        var result = JsonDocument.Parse(_tools.AppendToPage(" page ", "- [ ] New task")).RootElement;
+
+        Assert.Equal("end of the bottom outline", result.GetProperty("placed").GetString());
+        var update = XElement.Parse(Assert.Single(_oneNote.Updated));
+        Assert.Equal(["Old", "New task"], update.Descendants(XName.Get("T", FakeOneNote.Ns)).Select(t => t.Value));
+    }
+
+    [Fact]
+    public void AppendsANewOutlineWhenOneNoteRefusesTheJoinedOne()
+    {
+        AppendablePage();
+        _oneNote.Update = xml =>
+        {
+            if (xml.Contains("objectID=\"main\""))
+            {
+                throw new McpException("The XML is invalid");
+            }
+        };
+
+        var result = JsonDocument.Parse(_tools.AppendToPage("page", "<p>New</p>", format: "html")).RootElement;
+
+        Assert.Equal("new outline at the bottom", result.GetProperty("placed").GetString());
+        Assert.Equal(2, _oneNote.Updated.Count);
+        var outline = XElement.Parse(_oneNote.Updated[1]).Element(XName.Get("Outline", FakeOneNote.Ns))!;
+        Assert.Null(outline.Attribute("objectID"));
+        Assert.Equal("200", outline.Element(XName.Get("Position", FakeOneNote.Ns))!.Attribute("y")!.Value);
+    }
+
+    [Fact]
+    public void RefusesToAppendToAPageInDeletedPages()
+    {
+        AppendablePage("isInRecycleBin=\"true\"");
+
+        Assert.Contains("is in Deleted Pages", Assert.Throws<McpException>(() => _tools.AppendToPage("page", "x")).Message);
+        Assert.Empty(_oneNote.Updated);
+    }
+
+    [Theory]
+    [InlineData("page", "", "", "Pass content or inputPath")]
+    [InlineData(" ", "x", "markdown", "pageId is empty")]
+    [InlineData("page", "x", "text", "format must be markdown or html, not \"text\"")]
+    public void RefusesABadAppend(string pageId, string content, string format, string error) =>
+        Assert.Equal(error, Assert.Throws<McpException>(() => _tools.AppendToPage(pageId, content, format: format)).Message);
 
     [Fact]
     public void MovesPagesToDeletedPages()
