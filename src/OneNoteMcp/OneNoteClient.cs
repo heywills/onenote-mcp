@@ -60,8 +60,8 @@ public sealed class OneNoteClient : IOneNoteClient
         Call(app => { app.UpdatePageContent(xml, expectedLastModified, XMLSchema.xs2013, false); return 0; });
 
     /// <inheritdoc/>
-    public void DeletePageContent(string pageId, string objectId) =>
-        Call(app => { app.DeletePageContent(pageId, objectId, DateTime.MinValue, false); return 0; });
+    public void DeletePageContent(string pageId, string objectId, DateTime expectedLastModified = default) =>
+        Call(app => { app.DeletePageContent(pageId, objectId, expectedLastModified, false); return 0; });
 
     /// <inheritdoc/>
     public void UpdateHierarchy(string xml) =>

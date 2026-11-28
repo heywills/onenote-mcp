@@ -408,7 +408,7 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
     [McpServerTool(Name = "onenote_edit_page", Destructive = true, Idempotent = false)]
     [Description("""
         Apply your changes to a file onenote_get_page saved with edit=true, keeping the page's ID.
-        Markers split the file into the page's outlines. Change the text under an outline's marker to replace that outline. Remove the text and keep the marker to delete the outline: every marker must stay. Text before the first marker, or under a bare <!-- onenote-outline -->, goes in a new outline at the bottom. Change the title to rename the page. Keep the onenote-edit marker.
+        Markers split the file into the page's outlines. Change the text under an outline's marker to replace that outline. Remove the text and keep the marker to delete the outline: every marker must stay. An outline saved with no text, such as ink, stays. Edits don't move outlines. Text before the first marker, or under a bare <!-- onenote-outline -->, goes in a new outline at the bottom. Change the title to rename the page. Keep the onenote-edit marker.
         Only changed outlines are rewritten. Their paragraphs are recreated, so links to them break, and from Markdown they lose what Markdown can't hold, such as colors.
         Refuses outlines with ink, attached files, audio, video, or images that couldn't be saved, and outlines changed in OneNote since the save. Save the page again before another edit.
         """ + ImagesDescription)]

@@ -21,7 +21,7 @@ public static partial class PageEditFile
     /// <param name="Id">The outline's or image's ID. Null for new content.</param>
     /// <param name="Text">The hash of the text as written</param>
     /// <param name="Locked">Why the outline can't change, such as an image that couldn't be saved</param>
-    public sealed record Region(bool IsImage, string? Id, string? Text, string? Locked, string Body);
+    public sealed record Region(string? Id, string? Text, string? Locked, string Body);
 
     /// <param name="Title">The title in the file. Null when it has none.</param>
     /// <param name="Objects">The hash of each outline and page-level image as read, by ID</param>
@@ -105,6 +105,9 @@ public static partial class PageEditFile
     public static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
 
     /// <summary>A hash of a region's text, ignoring spaces at line ends, which editors often strip.</summary>
+    /// <remarks>
+    /// - So a change to line-end spaces alone, such as a Markdown hard break, isn't applied.
+    /// </remarks>
     public static string TextHash(string text) => Hash(string.Join('\n', text.Split('\n').Select(line => line.TrimEnd())));
 
     /// <summary>A hash of an outline's or image's content as OneNote holds it: not its place, size, or selection.</summary>
@@ -175,15 +178,20 @@ public static partial class PageEditFile
     private static List<Region> Regions(string body)
     {
         var markers = RegionMarker().Matches(body);
-        var regions = new List<Region> { new(false, null, null, null, Normalize(markers.Count > 0 ? body[..markers[0].Index] : body)) };
+        var regions = new List<Region> { new(null, null, null, Normalize(markers.Count > 0 ? body[..markers[0].Index] : body)) };
         for (var i = 0; i < markers.Count; i++)
         {
             var m = markers[i];
             var start = m.Index + m.Length;
             var text = Normalize(body[start..(i + 1 < markers.Count ? markers[i + 1].Index : body.Length)]);
             var id = m.Groups["id"].Success && m.Groups["id"].Value.Length > 0 ? m.Groups["id"].Value : null;
-            regions.Add(new Region(m.Groups["kind"].Value == "image" && id is not null, id, m.Groups["text"].Value,
-                m.Groups["locked"].Success ? m.Groups["locked"].Value : null, text));
+            // Without the hash, an outline the agent didn't touch would read as changed
+            if (id is not null && m.Groups["text"].Value.Length == 0)
+            {
+                throw new McpException($"The marker for {id} has no text hash. Save the page again and redo the edit, keeping every marker as saved.");
+            }
+
+            regions.Add(new Region(id, m.Groups["text"].Value, m.Groups["locked"].Success ? m.Groups["locked"].Value : null, text));
         }
 
         return regions;

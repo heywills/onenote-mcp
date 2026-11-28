@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using ModelContextProtocol;
 using static OneNoteMcp.Hierarchy;
@@ -16,7 +17,7 @@ public sealed record PageEdit(string Status, string PageId, string Title, bool T
 /// - Before any change, every outline to change or delete must hash as it did when saved. The page's last-modified time can't catch API edits.
 /// - The update goes first, so a refused update changes nothing. Deletes follow.
 /// </remarks>
-public sealed class PageEditor(IOneNoteClient oneNote)
+public sealed partial class PageEditor(IOneNoteClient oneNote)
 {
     /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
     public PageEdit Edit(string pageId, string text, Func<string, long, byte[]?>? loadImage)
@@ -38,9 +39,10 @@ public sealed class PageEditor(IOneNoteClient oneNote)
         }
 
         var changes = kept.Values.Where(r => r.Body.Length > 0 && PageEditFile.TextHash(r.Body) != r.Text).ToList();
-        if (changes.FirstOrDefault(r => r.IsImage) is { } image)
+        // By what's on the page, not the marker's kind
+        if (changes.FirstOrDefault(r => current.TryGetValue(r.Id!, out var e) && e.Name == One + "Image") is { } image)
         {
-            throw new McpException($"Can't change {Name(current.GetValueOrDefault(image.Id!))}: it sits on the page outside any outline. Leave its text as saved, or remove its text to delete the image.");
+            throw new McpException($"Can't change {Name(current[image.Id!])}: it sits on the page outside any outline. Leave its text as saved, or remove its text to delete the image.");
         }
 
         bool ImageMissing(string callbackId)
@@ -57,34 +59,61 @@ public sealed class PageEditor(IOneNoteClient oneNote)
         }
 
         changes.ForEach(r => Check(r.Id!, file, current, r.Locked, ImageMissing, mustExist: true));
-        // An outline saved with no text, such as ink or a stray empty outline, stays
+        // An outline saved with no text, such as ink or a stray empty outline, stays.
+        // A delete is on purpose, so an image that can't be read now doesn't block it.
         var emptied = kept.Values.Where(r => r.Body.Length == 0 && r.Text != PageEditFile.TextHash("")).ToList();
-        var deletes = emptied.Select(r => r.Id!).Where(id => Check(id, file, current, kept[id].Locked, ImageMissing, mustExist: false)).ToList();
-        var deleted = deletes.Select(id => Name(current[id])).ToList();
+        var deletes = emptied.Select(r => r.Id!).Where(id => Check(id, file, current, null, null, mustExist: false)).ToList();
         var title = NewTitle(file, page, self);
 
         var work = new XElement(page);
         var images = (Embedded: 0, Linked: 0);
         var outlines = changes.Select(r => Rebuild(work, r, file.Html, loadImage, current[r.Id!], ref images)).ToList();
         var added = Add(work, page, file, loadImage, ref images);
-
-        if (title is not null || outlines.Count > 0 || added > 0)
-        {
-            var update = new XElement(One + "Page", page.Attribute("ID"),
-                work.Elements(One + "TagDef"), work.Elements(One + "QuickStyleDef"), title, outlines, work.Elements(One + "Outline").Where(o => o.Attribute("objectID") is null));
-            oneNote.UpdatePageContent(update.ToString(SaveOptions.DisableFormatting), PageAppender.LastModified(page));
-        }
-
-        deletes.ForEach(id => oneNote.DeletePageContent(pageId, id));
+        var deleted = Apply(pageId, page, work, title, outlines, added, deletes.ToDictionary(id => id, id => Name(current[id])));
         return new PageEdit("edited", pageId, file.Title is not null && title is not null ? file.Title : (string?)self.Attribute("name") ?? "", title is not null,
             outlines.Count, added, deleted, kept.Count - changes.Count - emptied.Count, images.Embedded, images.Linked);
     }
 
+    /// <summary>Sends the update, guarded by the page's last-modified time, then the deletes.</summary>
+    /// <param name="deletes">The outlines and images to delete, with their names</param>
+    /// <returns>The names of what it deleted</returns>
+    /// <remarks>
+    /// - A failed delete leaves the update in place, so the error says what was done.
+    /// </remarks>
+    private List<string> Apply(string pageId, XElement page, XElement work, XElement? title, List<XElement> outlines, int added, Dictionary<string, string> deletes)
+    {
+        var lastModified = PageAppender.LastModified(page);
+        if (title is not null || outlines.Count > 0 || added > 0)
+        {
+            var update = new XElement(One + "Page", page.Attribute("ID"),
+                work.Elements(One + "TagDef"), work.Elements(One + "QuickStyleDef"), title, outlines, work.Elements(One + "Outline").Where(o => o.Attribute("objectID") is null));
+            oneNote.UpdatePageContent(update.ToString(SaveOptions.DisableFormatting), lastModified);
+        }
+
+        var deleted = new List<string>();
+        foreach (var (id, name) in deletes)
+        {
+            try
+            {
+                oneNote.DeletePageContent(pageId, id, lastModified);
+            }
+            catch (McpException e)
+            {
+                var done = $"changed {outlines.Count}, added {added}, renamed {(title is null ? "no" : "yes")}, deleted {(deleted.Count == 0 ? "none" : string.Join("; ", deleted))}";
+                throw new McpException($"Part of the edit was applied ({done}). Deleting {name} failed: {e.Message} Save the page again before another edit.", e);
+            }
+
+            deleted.Add(name);
+        }
+
+        return deleted;
+    }
+
     /// <summary>Refuses to change or delete an outline that changed in OneNote since the save, or that can't change.</summary>
     /// <param name="locked">Why the file says it can't change</param>
-    /// <param name="imageMissing">Whether OneNote can't return an image now. The file's word alone isn't trusted.</param>
+    /// <param name="imageMissing">Whether OneNote can't return an image now. The file's word alone isn't trusted. Null to skip.</param>
     /// <returns>False when an outline to delete is already gone</returns>
-    private static bool Check(string id, PageEditFile.Parsed file, Dictionary<string, XElement> current, string? locked, Func<string, bool> imageMissing, bool mustExist)
+    private static bool Check(string id, PageEditFile.Parsed file, Dictionary<string, XElement> current, string? locked, Func<string, bool>? imageMissing, bool mustExist)
     {
         if (!current.TryGetValue(id, out var e))
         {
@@ -132,6 +161,12 @@ public sealed class PageEditor(IOneNoteClient oneNote)
                 : $"The new text for {Name(old)} makes {made.Count} outlines. Put each placed div under a marker of its own.");
         }
 
+        // A saved image that stays a link, such as a type OneNote can't take, would replace the image
+        if (made[0].Descendants(One + "T").Any(t => SavedImageLink().IsMatch(t.Value)))
+        {
+            throw new McpException($"Can't change {Name(old)}: an image on it can't be added again, so it would become a link. Leave the outline as saved.");
+        }
+
         made[0].SetAttributeValue("objectID", region.Id);
         // Without them, OneNote keeps the outline where it is now, even if the user moved it since the save
         made[0].Elements().Where(e => e.Name == One + "Position" || e.Name == One + "Size").Remove();
@@ -168,4 +203,8 @@ public sealed class PageEditor(IOneNoteClient oneNote)
         : e?.Descendants(One + "T").Select(t => PageMarkdown.CleanText(t.Value).Trim()).FirstOrDefault(t => t.Length > 0) is { } line
             ? $"the outline starting \"{(line.Length > 60 ? $"{line[..60]}…" : line)}\""
             : "an outline with no text";
+
+    /// <summary>A link to an image <see cref="PageEditFile"/> saved, such as <c>page_images/image-2.png</c>.</summary>
+    [GeneratedRegex(@"href=""[^""]*_images/image-\d+\.\w+""")]
+    private static partial Regex SavedImageLink();
 }

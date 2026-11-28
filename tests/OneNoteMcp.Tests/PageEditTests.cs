@@ -247,6 +247,62 @@ public sealed class PageEditTests : IDisposable
     }
 
     [Fact]
+    public void DeletesAnOutlineWithAnImageThatCantBeReadNow()
+    {
+        _page = _page.Replace("<one:T><![CDATA[Margin note]]></one:T>", """<one:T><![CDATA[Margin note]]></one:T><one:Image><one:CallbackID callbackID="gone"/></one:Image>""");
+        _oneNote.Image = (_, id) => id == "gone" ? throw new McpException("Not downloaded") : [];
+        var path = Save();
+        Change(path, t => System.Text.RegularExpressions.Regex.Replace(t, "(<!-- onenote-outline id=\"note\"[^\n]*\n)[^<]*", "$1"));
+
+        Edit(path);
+
+        Assert.Equal(["note"], _oneNote.DeletedContent);
+    }
+
+    [Fact]
+    public void RefusesAChangeThatWouldTurnASavedImageIntoALink()
+    {
+        _page = _page.Replace("<one:T><![CDATA[Main text]]></one:T>", """<one:T><![CDATA[Main text]]></one:T><one:Image><one:CallbackID callbackID="odd"/></one:Image>""");
+        var png = _oneNote.Image;
+        _oneNote.Image = (page, id) => id == "odd" ? [1, 2, 3] : png(page, id);
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        Assert.Equal("Can't change the outline starting \"Main text\": an image on it can't be added again, so it would become a link. Leave the outline as saved.", Refusal(path));
+    }
+
+    [Fact]
+    public void RefusesAMarkerWithoutItsTextHash()
+    {
+        var path = Save();
+        Change(path, t => System.Text.RegularExpressions.Regex.Replace(t, "(id=\"note\") text=\"[0-9a-f]+\"", "$1"));
+
+        Assert.Equal("The marker for note has no text hash. Save the page again and redo the edit, keeping every marker as saved.", Refusal(path));
+    }
+
+    [Fact]
+    public void RefusesAnImageMarkerRelabeledAsAnOutline()
+    {
+        var path = Save();
+        Change(path, t => t.Replace("<!-- onenote-image id=\"pic\"", "<!-- onenote-outline id=\"pic\"").Replace("![Image 1]", "Text"));
+
+        Assert.StartsWith("Can't change an image: it sits on the page outside any outline.", Refusal(path));
+    }
+
+    [Fact]
+    public void SaysWhatWasAppliedWhenADeleteFails()
+    {
+        _oneNote.ContentDelete = _ => throw new McpException("Object not found.");
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed").Replace("Margin note", ""));
+
+        Assert.Equal(
+            "Part of the edit was applied (changed 1, added 0, renamed no, deleted none). Deleting the outline starting \"Margin note\" failed: Object not found. Save the page again before another edit.",
+            Refusal(path));
+        Assert.Single(_oneNote.Updated);
+    }
+
+    [Fact]
     public void RefusesAChangeToAnImageOutsideAnyOutline()
     {
         var path = Save();

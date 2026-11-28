@@ -121,6 +121,7 @@ These stay links, and the result counts both:
 
 Save the page with `onenote_get_page` and `edit=true`, change the file, then pass it to `onenote_edit_page`. The page keeps its ID and links.
 - A marker comment before each outline splits the file into the page's outlines. Change the text under a marker to replace that outline. Remove the text and keep the marker to delete it. A missing marker refuses the edit.
+- An outline saved with no text, such as ink, stays. Edits don't move outlines: a changed one stays where it is.
 - Text before the first marker, or under a bare `<!-- onenote-outline -->`, goes in a new outline at the bottom. Change the title to rename the page.
 - Only changed outlines are rewritten. Their paragraphs are recreated, so links to them break. From Markdown, they lose what Markdown can't hold, such as colors: use `format=html` to keep it.
 - Refuses outlines with ink, attached files, audio, video, or images that couldn't be saved.

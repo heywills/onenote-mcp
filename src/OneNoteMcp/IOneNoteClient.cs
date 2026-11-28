@@ -33,7 +33,8 @@ public interface IOneNoteClient
     void UpdatePageContent(string xml, DateTime expectedLastModified = default);
 
     /// <summary>Removes an outline or other object from a page.</summary>
-    void DeletePageContent(string pageId, string objectId);
+    /// <param name="expectedLastModified">As for <see cref="UpdatePageContent"/></param>
+    void DeletePageContent(string pageId, string objectId, DateTime expectedLastModified = default);
 
     /// <summary>Applies hierarchy XML, such as a section's page list with pages added or reordered. A page added from another section moves.</summary>
     void UpdateHierarchy(string xml);

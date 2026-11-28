@@ -67,7 +67,13 @@ internal sealed class FakeOneNote : IOneNoteClient
     /// <summary>Every DeletePageContent call's object ID, in order</summary>
     public List<string> DeletedContent { get; } = [];
 
-    public void DeletePageContent(string pageId, string objectId) => DeletedContent.Add(objectId);
+    public Action<string> ContentDelete { get; set; } = _ => { };
+
+    public void DeletePageContent(string pageId, string objectId, DateTime expectedLastModified = default)
+    {
+        DeletedContent.Add(objectId);
+        ContentDelete(objectId);
+    }
 
     public void UpdateHierarchy(string xml)
     {
