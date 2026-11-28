@@ -31,13 +31,15 @@ public sealed class LiveNotebook
             throw new InvalidOperationException($"Set {FolderVariable} to a OneDrive or SharePoint folder URL, not \"{folder}\": the link tests need web links");
         }
 
+        // OneNoteClient has no OpenHierarchy
         var app = new Application2Class();
         app.OpenHierarchy($"{folder}/{NotebookName}", "", out var notebookId, CreateFileType.cftNotebook);
         app.OpenHierarchy("Live tests.one", notebookId, out var sectionId, CreateFileType.cftSection);
         app.OpenHierarchy("Live move target.one", notebookId, out var otherSectionId, CreateFileType.cftSection);
         (NotebookId, SectionId, OtherSectionId) = (notebookId, sectionId, otherSectionId);
-        DeleteLeftovers(app, sectionId);
-        DeleteLeftovers(app, otherSectionId);
+        var client = new OneNoteClient();
+        DeleteLeftovers(client, sectionId);
+        DeleteLeftovers(client, otherSectionId);
     }
 
     public string NotebookId { get; } = "";
@@ -47,16 +49,16 @@ public sealed class LiveNotebook
     public string OtherSectionId { get; } = "";
 
     /// <summary>Pages created more than an hour ago, so a run in progress keeps its own.</summary>
-    private static void DeleteLeftovers(Application2Class app, string sectionId)
+    private static void DeleteLeftovers(OneNoteClient client, string sectionId)
     {
-        app.GetHierarchy(sectionId, HierarchyScope.hsPages, out var xml);
+        var xml = client.GetHierarchy(sectionId, HierarchyScope.hsPages);
         var cutoff = DateTime.UtcNow.AddHours(-1);
         var leftovers = XElement.Parse(xml).Elements(Hierarchy.One + "Page")
             .Where(p => DateTime.Parse((string)p.Attribute("dateTime")!, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal) < cutoff);
         foreach (var page in leftovers)
         {
             // One page that won't delete, such as one still syncing, mustn't fail every test
-            try { app.DeleteHierarchy((string)page.Attribute("ID")!, DateTime.MinValue, true); } catch (System.Runtime.InteropServices.COMException) { }
+            try { client.DeleteHierarchy((string)page.Attribute("ID")!, permanently: true); } catch (ModelContextProtocol.McpException) { }
         }
     }
 }
