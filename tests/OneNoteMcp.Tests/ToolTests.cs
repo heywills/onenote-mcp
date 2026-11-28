@@ -398,13 +398,15 @@ public sealed class ToolTests : IDisposable
         Assert.Equal(default, _oneNote.UpdateTimes[1]);
     }
 
-    [Fact]
-    public void DoesntAppendTwiceWhenTheConnectionDrops()
+    [Theory]
+    [InlineData(0x800706BEu, "remote procedure call failed")]
+    [InlineData(0x8004200Cu, "read-only")]
+    public void DoesntAppendTwiceWhenANewOutlineWouldFailToo(uint hresult, string error)
     {
         AppendablePage();
-        FailJoin(0x800706BE);
+        FailJoin(hresult);
 
-        Assert.Contains("remote procedure call failed", Assert.Throws<McpException>(() => _tools.AppendToPage("page", "New")).Message);
+        Assert.Contains(error, Assert.Throws<McpException>(() => _tools.AppendToPage("page", "New")).Message);
         Assert.Single(_oneNote.Updated);
     }
 

@@ -82,7 +82,7 @@ public static class PageHtml
     /// <remarks>
     /// - The width only when the user set it. Otherwise OneNote grows the outline to fit, and so does the browser.
     /// </remarks>
-    private static string? PlaceStyle(XElement element)
+    internal static string? PlaceStyle(XElement element)
     {
         if (element.Element(One + "Position") is not { } position
             || ToDouble(position.Attribute("x")) is not { } x || ToDouble(position.Attribute("y")) is not { } y)
@@ -99,12 +99,12 @@ public static class PageHtml
 
     /// <summary>Whether an outline holds text, a tag, an image, a table, or a file. A click on the canvas can leave an empty one behind.</summary>
     /// <param name="repeatedTitle">The first line when it only repeats the title, which the writer skips</param>
-    private static bool HasContent(XElement outline, XElement? repeatedTitle) =>
+    internal static bool HasContent(XElement outline, XElement? repeatedTitle) =>
         outline.Descendants().Any(e => e.Name.LocalName is "Image" or "Table" or "InsertedFile" or "MediaFile" or "Tag")
         || outline.Descendants(One + "T").Any(t => t.Parent != repeatedTitle && !string.IsNullOrWhiteSpace(PageMarkdown.CleanText(t.Value)));
 
     /// <summary>The ID the image tools fetch an image by, or null when OneNote gave none.</summary>
-    private static string? CallbackId(XElement img) =>
+    internal static string? CallbackId(XElement img) =>
         (string?)img.Element(One + "CallbackID")?.Attribute("callbackID") ?? (string?)img.Attribute("callbackID");
 
     // Rounded first, so a tiny negative value writes 0, not -0

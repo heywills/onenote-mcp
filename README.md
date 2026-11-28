@@ -1,6 +1,6 @@
 # OneNote MCP server
 
-An MCP server that lets AI agents read, search, create, append to, move, and delete pages in OneNote desktop notebooks.
+An MCP server that lets AI agents read, search, create, edit, append to, move, and delete pages in OneNote desktop notebooks.
 
 ## Background
 
@@ -83,6 +83,7 @@ Ask in plain language. For example:
 | `onenote_get_image` | One image, by callback ID |
 | `onenote_create_page` | New page from HTML |
 | `onenote_create_page_from_markdown` | New page from Markdown |
+| `onenote_edit_page` | Apply changes to a page from a file saved with `edit=true` |
 | `onenote_append_to_page` | Add Markdown or HTML to the bottom of a page |
 | `onenote_move_page` | Move a page and its subpages to another section or notebook, or to another place in its section |
 | `onenote_delete_page` | Move a page to Deleted Pages |
@@ -115,6 +116,18 @@ These stay links, and the result counts both:
 - Files outside the folder, and links that lead out of it
 - Files over 50 MB, and images that would push the page past 50 MB
 - Images inside headings, links, formatting, or table headers
+
+### Editing pages
+
+Save the page with `onenote_get_page` and `edit=true`, change the file, then pass it to `onenote_edit_page`. The page keeps its ID and links.
+- A marker comment before each outline splits the file into the page's outlines. Change the text under a marker to replace that outline. Remove the text and keep the marker to delete it. A missing marker refuses the edit.
+- An outline saved with no text, such as ink, stays. Edits don't move outlines: a changed one stays where it is.
+- Text before the first marker, or under a bare `<!-- onenote-outline -->`, goes in a new outline at the bottom. Change the title to rename the page.
+- Only changed outlines are rewritten. Their paragraphs are recreated, so links to them break. From Markdown, they lose what Markdown can't hold, such as colors: use `format=html` to keep it.
+- Refuses outlines with ink, attached files, audio, or video. Outlines with images that couldn't be saved, or can't be added again, can be deleted but not changed.
+- Refuses outlines that changed in OneNote since the save, by comparing each outline's content with a hash in the file. Save the page again before another edit.
+- Images outside any outline can be deleted, not changed.
+- The result's `deleted` names each deleted outline and image by its first line of text.
 
 ### Appending to pages
 

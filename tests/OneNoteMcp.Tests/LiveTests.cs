@@ -320,6 +320,105 @@ public class LiveTests
         }
     }
 
+    /// <summary>A page saved for editing, changed, and applied: one outline changed, one deleted, one added, and the title renamed, in place.</summary>
+    [LiveFact]
+    public void EditsAPageInPlace()
+    {
+        WithEditFile("Live edit test (deleting now)", "md", (pageId, path) =>
+        {
+            var one = Hierarchy.One;
+            var before = XElement.Parse(_client.GetPageContent(pageId)).Elements(one + "Outline").ToList();
+            Assert.Contains("changed\": 0", _tools.EditPage(pageId, path));
+
+            File.WriteAllText(path, File.ReadAllText(path).Replace("- item", "- item\n- added").Replace("Margin note", "")
+                .Replace("# Live edit test", "# Live edit test renamed") + "<!-- onenote-outline -->\nNew bit\n");
+
+            var result = JsonDocument.Parse(_tools.EditPage(pageId, path)).RootElement;
+
+            Assert.Equal((1, 1, 1, true), (result.GetProperty("changed").GetInt32(), result.GetProperty("deleted").GetArrayLength(), result.GetProperty("added").GetInt32(), result.GetProperty("title_changed").GetBoolean()));
+            var outlines = XElement.Parse(_client.GetPageContent(pageId)).Elements(one + "Outline").ToList();
+            Assert.Equal(2, outlines.Count);
+            Assert.Equal(before[0].Attribute("objectID")!.Value, outlines[0].Attribute("objectID")!.Value);
+            Assert.Equal("# Live edit test renamed (deleting now)\n\nMain text\n\n- item\n- added\n\nNew bit", _tools.GetPage(pageId, inline: true));
+        });
+    }
+
+    /// <summary>An outline with an image hashes the same on the next read, and keeps the image when its text changes.</summary>
+    [LiveFact]
+    public void EditsAnOutlineWithAnImage()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"onenote-edit-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "a.png"), Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+            var source = Path.Combine(folder, "source.md");
+            File.WriteAllText(source, "# Live edit image test (deleting now)\n\nBefore\n\n![x](a.png)\n\nAfter");
+            WithCreated(_tools.CreatePageFromMarkdown(SectionId(), inputPath: source), pageId =>
+            {
+                var path = Path.Combine(folder, "page.md");
+                _tools.GetPage(pageId, path, edit: true);
+                Assert.Equal(1, JsonDocument.Parse(_tools.EditPage(pageId, path)).RootElement.GetProperty("unchanged").GetInt32());
+
+                File.WriteAllText(path, File.ReadAllText(path).Replace("After", "After changed"));
+                var result = JsonDocument.Parse(_tools.EditPage(pageId, path)).RootElement;
+
+                Assert.Equal((1, 1), (result.GetProperty("changed").GetInt32(), result.GetProperty("images").GetInt32()));
+                Assert.Equal("# Live edit image test (deleting now)\n\nBefore\n\n[Image 1]\n\nAfter changed", _tools.GetPage(pageId, inline: true).Split("\n\n---\n")[0]);
+            });
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>An outline changed in OneNote after the save isn't overwritten.</summary>
+    [LiveFact]
+    public void RefusesAnEditAfterAChangeInOneNote()
+    {
+        WithEditFile("Live edit conflict test (deleting now)", "html", (pageId, path) =>
+        {
+            var one = Hierarchy.One;
+            var page = XElement.Parse(_client.GetPageContent(pageId));
+            var main = page.Elements(one + "Outline").First(o => o.Value.Contains("Main text", StringComparison.Ordinal));
+            main.Descendants(one + "T").First().ReplaceNodes(new XCData("Changed in OneNote"));
+            _client.UpdatePageContent(new XElement(one + "Page", page.Attribute("ID"), main).ToString());
+            File.WriteAllText(path, File.ReadAllText(path).Replace("Main text", "Main text changed"));
+
+            Assert.Contains("changed in OneNote since the file was saved", Assert.Throws<McpException>(() => _tools.EditPage(pageId, path)).Message);
+            Assert.Contains("Changed in OneNote", _tools.GetPage(pageId, inline: true));
+        });
+    }
+
+    /// <summary>A page with a main outline and a margin note, saved for editing as page.<paramref name="extension"/>.</summary>
+    private void WithEditFile(string title, string extension, Action<string, string> test)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"onenote-edit-{Guid.NewGuid():N}");
+        try
+        {
+            WithCreated(_tools.CreatePageFromMarkdown(SectionId(), "Main text\n\n- item", title), pageId =>
+            {
+                var one = Hierarchy.One;
+                var page = XElement.Parse(_client.GetPageContent(pageId));
+                _client.UpdatePageContent(new XElement(one + "Page", page.Attribute("ID"),
+                    new XElement(one + "Outline", new XElement(one + "Position", new XAttribute("x", 500), new XAttribute("y", 100), new XAttribute("z", 5)),
+                        new XElement(one + "OEChildren", new XElement(one + "OE", new XElement(one + "T", new XCData("Margin note")))))).ToString());
+
+                var path = Path.Combine(folder, $"page.{extension}");
+                _tools.GetPage(pageId, path, format: extension == "md" ? "markdown" : "html", edit: true);
+                test(pageId, path);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
     /// <summary>An attached file isn't re-sent: the content goes in a new outline below it.</summary>
     [LiveFact]
     public void AppendsANewOutlineBelowAnAttachedFile()
