@@ -25,8 +25,13 @@ public sealed class LiveNotebook
             return;
         }
 
-        var app = new Application2Class();
         var folder = Environment.GetEnvironmentVariable(FolderVariable)!.TrimEnd('/', '\\');
+        if (!folder.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Set {FolderVariable} to a OneDrive or SharePoint folder URL, not \"{folder}\": the link tests need web links");
+        }
+
+        var app = new Application2Class();
         app.OpenHierarchy($"{folder}/{NotebookName}", "", out var notebookId, CreateFileType.cftNotebook);
         app.OpenHierarchy("Live tests.one", notebookId, out var sectionId, CreateFileType.cftSection);
         app.OpenHierarchy("Live move target.one", notebookId, out var otherSectionId, CreateFileType.cftSection);
@@ -50,7 +55,8 @@ public sealed class LiveNotebook
             .Where(p => DateTime.Parse((string)p.Attribute("dateTime")!, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal) < cutoff);
         foreach (var page in leftovers)
         {
-            app.DeleteHierarchy((string)page.Attribute("ID")!, DateTime.MinValue, true);
+            // One page that won't delete, such as one still syncing, mustn't fail every test
+            try { app.DeleteHierarchy((string)page.Attribute("ID")!, DateTime.MinValue, true); } catch (System.Runtime.InteropServices.COMException) { }
         }
     }
 }

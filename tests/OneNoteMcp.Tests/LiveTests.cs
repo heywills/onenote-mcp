@@ -716,7 +716,10 @@ public class LiveTests : IClassFixture<LiveNotebook>
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
         }
     }
 
