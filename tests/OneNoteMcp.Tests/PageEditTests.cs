@@ -323,7 +323,30 @@ public sealed class PageEditTests : IDisposable
         var path = Save();
         Change(path, t => t.Replace("Main text", "Main text changed"));
 
-        Assert.StartsWith("The edit may have been applied: The remote procedure call failed.", Refusal(path));
+        Assert.StartsWith("The edit may have been applied, and nothing was deleted: The remote procedure call failed.", Refusal(path));
+    }
+
+    [Fact]
+    public void RefusesASavedImagePutInALinkEvenWithANewImage()
+    {
+        ImageInMain("cb2");
+        var path = Save();
+        File.Copy(Path.Combine(_folder, "page_images", "image-1.png"), Path.Combine(_folder, "chart.png"));
+        Change(path, t => t.Replace("![Image 1](page_images/image-1.png)", "[![Image 1](page_images/image-1.png)](https://x.test)\n\n![chart](chart.png)"));
+
+        Assert.Equal(LostImage, Refusal(path));
+    }
+
+    [Theory]
+    [InlineData("markdown", "Main text", "Main text\n\n[Image 1: overview](https://x.test)")]
+    [InlineData("html", "<p>Main text</p>", "<p>Main text</p>\n<p>Image 1: overview</p>")]
+    public void ChangesAnOutlineWithACaptionThatLooksLikeImageText(string format, string from, string to)
+    {
+        ImageInMain("cb2");
+        var path = Save(format);
+        Change(path, t => t.Replace(from, to));
+
+        Assert.Equal(1, Edit(path).GetProperty("changed").GetInt32());
     }
 
     [Fact]

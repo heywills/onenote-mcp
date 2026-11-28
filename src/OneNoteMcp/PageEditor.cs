@@ -95,7 +95,7 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
             // Other errors, such as a dropped connection, may come after OneNote applied it
             catch (McpException e) when (!PageAppender.IsRefusal(e))
             {
-                throw new McpException($"The edit may have been applied: {e.Message} Save the page again to check before another edit.", e);
+                throw new McpException($"The edit may have been applied, and nothing was deleted: {e.Message} Save the page again to check before another edit.", e);
             }
         }
 
@@ -162,13 +162,27 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
     /// <summary>The outline built from a region's text, with the ID of the one it replaces.</summary>
     private static XElement Rebuild(XElement work, PageEditFile.Region region, bool html, Func<string, long, byte[]?>? loadImage, XElement old, ref (int Embedded, int Linked) images)
     {
-        // The text that stands for an image that couldn't be saved, whatever the marker says
-        if (ImageProblem().IsMatch(region.Body))
+        var lost = $"Can't change {Name(old)}: an image on it couldn't be saved or can't be added again, so it would be lost. Leave the outline as saved.";
+        // The text the save writes for an image it couldn't save or show, whatever the marker says
+        var hasImages = old.Descendants(One + "Image").Any();
+        if (hasImages && ImageProblem().IsMatch(region.Body))
         {
-            throw new McpException($"Can't change {Name(old)}: an image on it couldn't be saved or can't be added again, so it would be lost. Leave the outline as saved.");
+            throw new McpException(lost);
         }
 
-        var made = Build(work, region.Body, html, loadImage, ref images);
+        // Each saved image must load again. One that doesn't, such as one put in a link, would be lost.
+        var content = html ? region.Body : MarkdownToOneNote.ToHtml(region.Body);
+        var saved = hasImages ? new AngleSharp.Html.Parser.HtmlParser().ParseDocument($"<body>{content}</body>").QuerySelectorAll("img")
+            .Count(img => SavedImage().IsMatch(img.GetAttribute("src") ?? "")) : 0;
+        var loaded = 0;
+        byte[]? Load(string src, long maxBytes)
+        {
+            var data = loadImage?.Invoke(src, maxBytes);
+            loaded += data is not null && SavedImage().IsMatch(src) ? 1 : 0;
+            return data;
+        }
+
+        var made = Build(work, content, !html, html, Load, ref images);
         if (made.Count != 1)
         {
             throw new McpException(made.Count == 0
@@ -176,10 +190,9 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
                 : $"The new text for {Name(old)} makes {made.Count} outlines. Put each placed div under a marker of its own.");
         }
 
-        // A saved image that isn't embedded again, such as a type OneNote can't take or one inside a link, would be lost
-        if (made[0].Descendants(One + "Image").Count() < SavedImage().Count(region.Body))
+        if (loaded < saved)
         {
-            throw new McpException($"Can't change {Name(old)}: an image on it couldn't be saved or can't be added again, so it would be lost. Leave the outline as saved.");
+            throw new McpException(lost);
         }
 
         made[0].SetAttributeValue("objectID", region.Id);
@@ -198,16 +211,17 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
             return 0;
         }
 
-        var made = Build(work, text, file.Html, loadImage, ref images);
+        var made = Build(work, file.Html ? text : MarkdownToOneNote.ToHtml(text), !file.Html, file.Html, loadImage, ref images);
         made.Where(o => o.Element(One + "Position") is null).ToList().ForEach(o => PageAppends.PlaceAtBottom(o, page));
         return made.Count;
     }
 
-    /// <summary>Adds the outlines <paramref name="text"/> makes to <paramref name="work"/>, with the styles they need.</summary>
-    private static List<XElement> Build(XElement work, string text, bool html, Func<string, long, byte[]?>? loadImage, ref (int Embedded, int Linked) images)
+    /// <summary>Adds the outlines <paramref name="html"/> makes to <paramref name="work"/>, with the styles they need.</summary>
+    /// <param name="keepPlaces">As for <see cref="HtmlToOneNote.AddToPage"/>: true for an HTML file</param>
+    private static List<XElement> Build(XElement work, string html, bool fromMarkdown, bool keepPlaces, Func<string, long, byte[]?>? loadImage, ref (int Embedded, int Linked) images)
     {
         var before = work.Elements(One + "Outline").ToList();
-        var (embedded, linked) = HtmlToOneNote.AddToPage(work, html ? text : MarkdownToOneNote.ToHtml(text), fromMarkdown: !html, loadImage, keepPlaces: html);
+        var (embedded, linked) = HtmlToOneNote.AddToPage(work, html, fromMarkdown, loadImage, keepPlaces);
         images = (images.Embedded + embedded, images.Linked + linked);
         return [.. work.Elements(One + "Outline").Except(before)];
     }
@@ -219,11 +233,14 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
             ? $"the outline starting \"{(line.Length > 60 ? $"{line[..60]}…" : line)}\""
             : "an outline with no text";
 
-    /// <summary>An image <see cref="PageEditFile"/> saved, such as <c>![Image 2](page_images/image-2.png)</c> or its <c>img</c>. Not a plain link to one.</summary>
-    [GeneratedRegex(@"(!\[[^\]]*\]\(|<img[^>]*\bsrc="")[^)""]*_images/image-\d+\.\w+")]
+    /// <summary>The path of an image <see cref="PageEditFile"/> saved, such as <c>page_images/image-2.png</c>.</summary>
+    [GeneratedRegex(@"_images/image-\d+\.\w+$")]
     private static partial Regex SavedImage();
 
-    /// <summary>The text an image that couldn't be saved or shown leaves, such as <c>[Image 2: OneNote hasn't downloaded…]</c> or <c>Image 2: unsupported type</c>.</summary>
-    [GeneratedRegex(@"(\[|>)Image \d+: ")]
+    /// <summary>
+    /// The text the save writes for an image it couldn't save, such as <c>[Image 2: OneNote hasn't downloaded…]</c> on a line of its own,
+    /// or couldn't show: <c>[Image 2: unsupported type](…)</c> or <c>&gt;Image 2: unsupported type&lt;/a&gt;</c>.
+    /// </summary>
+    [GeneratedRegex(@"^[ \t>*+\-\d.]*\[Image \d+: [^\n]*\][ \t]*$|<p>\[Image \d+: [^\n]*\]</p>|\[Image \d+: unsupported type\]\(|>Image \d+: unsupported type</a>", RegexOptions.Multiline)]
     private static partial Regex ImageProblem();
 }
