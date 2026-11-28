@@ -54,7 +54,7 @@ public sealed class LiveNotebook
         var xml = client.GetHierarchy(sectionId, HierarchyScope.hsPages);
         var cutoff = DateTime.UtcNow.AddHours(-1);
         var leftovers = XElement.Parse(xml).Elements(Hierarchy.One + "Page")
-            .Where(p => DateTime.Parse((string)p.Attribute("dateTime")!, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal) < cutoff);
+            .Where(p => DateTime.TryParse((string?)p.Attribute("dateTime"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var created) && created < cutoff);
         foreach (var page in leftovers)
         {
             // One page that won't delete, such as one still syncing, mustn't fail every test
