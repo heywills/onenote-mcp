@@ -598,6 +598,45 @@ public class LiveTests : IClassFixture<LiveNotebook>
         }
     }
 
+    /// <remarks>
+    /// - A local folder, since COM can't delete a notebook
+    /// </remarks>
+    [LiveFact]
+    public void CreatesAndClosesNotebooks()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "onenote-mcp-live-" + Guid.NewGuid().ToString("N")[..8]);
+        var path = Path.Combine(folder, "Live notebook");
+        string? id = null;
+        try
+        {
+            var created = JsonDocument.Parse(_tools.CreateNotebook(path)).RootElement;
+            id = created.GetProperty("notebook_id").GetString()!;
+            Assert.Equal("created", created.GetProperty("status").GetString());
+            Assert.Equal("Live notebook", created.GetProperty("name").GetString());
+            Assert.Equal("already open", JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement.GetProperty("status").GetString());
+            _tools.CreateSection(id, "Kept");
+
+            Assert.Equal("closed", JsonDocument.Parse(_tools.CloseNotebook(id)).RootElement.GetProperty("status").GetString());
+            Assert.DoesNotContain(id, _tools.ListNotebooks(), StringComparison.Ordinal);
+            var closedId = id;
+            id = null;
+
+            var reopened = JsonDocument.Parse(_tools.CreateNotebook(path)).RootElement;
+            id = reopened.GetProperty("notebook_id").GetString()!;
+            Assert.Equal("opened", reopened.GetProperty("status").GetString());
+            Assert.NotEqual(closedId, id);
+        }
+        finally
+        {
+            if (id is not null)
+            {
+                try { _client.CloseNotebook(id); } catch (McpException) { }
+            }
+
+            try { Directory.Delete(folder, recursive: true); } catch (IOException) { }
+        }
+    }
+
     [LiveFact]
     public void ReportsOneNoteErrors()
     {

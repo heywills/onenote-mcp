@@ -9,7 +9,12 @@
 
 - `OpenHierarchy(folderPath, "", out id, cftNotebook)` opens the notebook at that path, or creates it. A OneDrive or SharePoint URL works. (every live test)
 - A local folder path also works, and the new notebook gets its own Deleted Pages. (probe)
+- An open notebook's path, with a trailing slash or other case, returns its ID. (test: `CreatesAndClosesNotebooks`)
+- Any folder becomes a notebook, even one with other files. A missing parent folder is created. A relative path fails with `0x80042006`. (probe)
+- A new local notebook's folder stays empty until a section is added. Then it has a `.onetoc2` file. (test: `CreatesAndClosesNotebooks`)
+- A reopened OneDrive notebook lists no sections at first. They appear within seconds. (probe)
 - COM can't delete a notebook. `CloseNotebook` only removes it from the list. (probe)
+- A closed notebook's ID is gone. Reopening it gives a new ID. (test: `CreatesAndClosesNotebooks`)
 - A OneDrive section created and deleted before its upload finishes comes back when sync runs, with a new ID. (probe)
 - `OpenHierarchy("Name.one", parentId, out id, cftSection)` creates a section at the end of a notebook or section group. `cftFolder` with a bare name creates a section group. (test: `CreatesAndDeletesSections`)
 - A name already used there, ignoring case, opens the existing section or group. (test: `CreatesAndDeletesSections`)

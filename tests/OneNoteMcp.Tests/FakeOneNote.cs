@@ -92,6 +92,17 @@ internal sealed class FakeOneNote : IOneNoteClient
         return Open(path, parentId, type);
     }
 
+    /// <summary>Every CloseNotebook call, in order</summary>
+    public List<string> Closed { get; } = [];
+
+    public Action<string> Close { get; set; } = _ => { };
+
+    public void CloseNotebook(string notebookId)
+    {
+        Closed.Add(notebookId);
+        Close(notebookId);
+    }
+
     public void DeleteHierarchy(string objectId, bool permanently = false)
     {
         Deleted.Add((objectId, permanently));

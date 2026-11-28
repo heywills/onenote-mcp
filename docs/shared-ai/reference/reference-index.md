@@ -18,7 +18,7 @@ Verified facts about the systems this server calls. Details are in each topic.
 - [Updating page content](topics/update-page-content.md): an outline sent by ID replaces all its paragraphs; ID-only stubs wipe text
 - [Last-modified time](topics/last-modified-time.md): API edits never move it; the expected-time guard compares in UTC
 - [Deleting](topics/deleting.md): `DeletePageContent` removes outlines, not paragraphs; Deleted Pages is read-only; deleting in the Recycle Bin is for good
-- [Hierarchy and moves](topics/hierarchy.md): creating notebooks, sections, and groups; an existing name opens the existing one; a page that changes section gets a new ID, but its link's page-id stays
+- [Hierarchy and moves](topics/hierarchy.md): creating and closing notebooks, creating sections and groups; an existing name opens the existing one; a page that changes section gets a new ID, but its link's page-id stays
 - [Links](topics/links.md): "Copy link to page" formats, and how OneNote stores links
 - [Images](topics/images.md): missing images, recognized text, and what `GetBinaryPageContent` returns
 

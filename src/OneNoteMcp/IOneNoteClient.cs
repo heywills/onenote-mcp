@@ -39,9 +39,13 @@ public interface IOneNoteClient
     /// <summary>Applies hierarchy XML, such as a section's page list with pages added or reordered. A page added from another section moves.</summary>
     void UpdateHierarchy(string xml);
 
-    /// <summary>Opens the section or section group named <paramref name="path"/> in a notebook or section group, or creates it. Returns its ID.</summary>
-    /// <param name="path">A section file name, such as <c>Notes.one</c>, or a section group folder name</param>
+    /// <summary>Opens the notebook, section, or section group at <paramref name="path"/>, or creates it. Returns its ID.</summary>
+    /// <param name="path">A notebook folder path or URL, a section file name such as <c>Notes.one</c>, or a section group folder name</param>
+    /// <param name="parentId">Empty for a notebook</param>
     string OpenHierarchy(string path, string parentId, CreateFileType type);
+
+    /// <summary>Removes a notebook from OneNote's list. Its files stay. Fails rather than lose changes that haven't synced.</summary>
+    void CloseNotebook(string notebookId);
 
     /// <summary>Deletes a page, section, or notebook.</summary>
     /// <param name="permanently">Skip the notebook's recycle bin</param>

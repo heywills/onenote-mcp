@@ -88,6 +88,8 @@ Ask in plain language. For example:
 | `onenote_append_to_page` | Add Markdown or HTML to the bottom of a page |
 | `onenote_move_page` | Move a page and its subpages to another section or notebook, or to another place in its section |
 | `onenote_delete_page` | Move a page to Deleted Pages |
+| `onenote_create_notebook` | New notebook in a OneDrive or local folder, or open the one there |
+| `onenote_close_notebook` | Remove a notebook from OneNote's list, keeping its files |
 | `onenote_create_section` | New section in a notebook or section group |
 | `onenote_create_section_group` | New section group in a notebook or section group |
 | `onenote_delete_section` | Move a section to the Recycle Bin |
@@ -162,6 +164,14 @@ Search matches page titles that contain every query word, then page text through
 ### Deleting pages
 
 `onenote_delete_page` moves a page to its notebook's Deleted Pages, where OneNote keeps it for 60 days. It refuses sections and notebooks. The page's subpages stay in the section.
+
+### Notebooks
+
+`onenote_create_notebook` takes the notebook's folder, ending in its name: a OneDrive or SharePoint URL, or an absolute local path. It opens a notebook already there, and its `status` says which.
+- Refuses a local folder with other files, or one in OneDrive's synced folder. Pass the OneDrive URL instead, so OneNote syncs the notebook itself.
+- A web URL's status is "created or opened": OneNote doesn't say which.
+
+There's no notebook delete: COM can't delete one. `onenote_close_notebook` undoes a mistake, and leaves the files.
 
 ### Sections and section groups
 
