@@ -170,15 +170,16 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
             throw new McpException(lost);
         }
 
-        // Each saved image must load again. One that doesn't, such as one put in a link, would be lost.
+        // Each saved image must load again, even one moved here from another outline.
+        // One that doesn't, such as one put in a link or a type OneNote can't take, would be lost.
         var content = html ? region.Body : MarkdownToOneNote.ToHtml(region.Body);
-        var saved = hasImages ? new AngleSharp.Html.Parser.HtmlParser().ParseDocument($"<body>{content}</body>").QuerySelectorAll("img")
-            .Count(img => SavedImage().IsMatch(img.GetAttribute("src") ?? "")) : 0;
+        var saved = new AngleSharp.Html.Parser.HtmlParser().ParseDocument($"<body>{content}</body>").QuerySelectorAll("img")
+            .Count(img => SavedImage().IsMatch(img.GetAttribute("src") ?? ""));
         var loaded = 0;
         byte[]? Load(string src, long maxBytes)
         {
             var data = loadImage?.Invoke(src, maxBytes);
-            loaded += data is not null && SavedImage().IsMatch(src) ? 1 : 0;
+            loaded += data is not null && SavedImage().IsMatch(src) && Images.ForOneNote(data) is not null ? 1 : 0;
             return data;
         }
 
@@ -238,9 +239,9 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
     private static partial Regex SavedImage();
 
     /// <summary>
-    /// The text the save writes for an image it couldn't save, such as <c>[Image 2: OneNote hasn't downloaded…]</c> on a line of its own,
+    /// The text the save writes for an image it couldn't save, such as <c>[Image 2: OneNote hasn't downloaded…]</c>, anywhere but a link's text,
     /// or couldn't show: <c>[Image 2: unsupported type](…)</c> or <c>&gt;Image 2: unsupported type&lt;/a&gt;</c>.
     /// </summary>
-    [GeneratedRegex(@"^[ \t>*+\-\d.]*\[Image \d+: [^\n]*\][ \t]*$|<p>\[Image \d+: [^\n]*\]</p>|\[Image \d+: unsupported type\]\(|>Image \d+: unsupported type</a>", RegexOptions.Multiline)]
+    [GeneratedRegex(@"\[Image \d+: (?:[^\]\n\\]|\\.)*\](?!\()|\[Image \d+: unsupported type\]\(|>Image \d+: unsupported type</a>")]
     private static partial Regex ImageProblem();
 }

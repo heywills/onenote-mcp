@@ -22,6 +22,9 @@ public sealed class PageAppender(IOneNoteClient oneNote)
     /// <summary>OneNote's codes for an update it refused: malformed or invalid XML, a missing page or object, an image it couldn't insert, a read-only section or page, or a page changed since the read.</summary>
     private static readonly HashSet<uint> Refusals = [0x80042000, 0x80042001, 0x80042005, 0x80042007, 0x8004200B, 0x8004200C, 0x8004200E, 0x80042010, 0x80042014];
 
+    /// <summary>The refusals a new outline can get past: invalid XML, a missing object, or a page changed since the read. Read-only and missing pages would refuse it too.</summary>
+    private static readonly HashSet<uint> JoinRefusals = [0x80042000, 0x80042001, 0x8004200E, 0x80042010, 0x80042014];
+
     /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
     public PageAppend Append(string pageId, string html, bool fromMarkdown, Func<string, long, byte[]?>? loadImage)
     {
@@ -75,7 +78,7 @@ public sealed class PageAppender(IOneNoteClient oneNote)
             return true;
         }
         // Other errors, such as a dropped connection, may come after OneNote applied it
-        catch (McpException e) when (IsRefusal(e))
+        catch (McpException e) when (e.InnerException is { } inner && JoinRefusals.Contains((uint)inner.HResult))
         {
             return false;
         }

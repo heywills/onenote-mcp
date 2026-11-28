@@ -327,6 +327,41 @@ public sealed class PageEditTests : IDisposable
     }
 
     [Fact]
+    public void RefusesTextAddedToAnUnsavedImagesLine()
+    {
+        ImageInMain("late");
+        var downloaded = false;
+        var png = _oneNote.Image;
+        _oneNote.Image = (page, id) => id == "late" && !downloaded ? throw new McpException("Not downloaded") : png(page, id);
+        var path = Save();
+        downloaded = true;
+        Change(path, t => System.Text.RegularExpressions.Regex.Replace(t.Replace(" locked=\"an image on it couldn't be saved\"", ""), @"(\[Image 1: [^\n]*\])", "- [ ] $1 and more"));
+
+        Assert.Equal(LostImage, Refusal(path));
+    }
+
+    [Fact]
+    public void RefusesASavedImageThatLoadsButOneNoteCantTake()
+    {
+        ImageInMain("cb2");
+        var path = Save();
+        File.WriteAllBytes(Path.Combine(_folder, "page_images", "image-1.png"), [1, 2, 3]);
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        Assert.Equal(LostImage, Refusal(path));
+    }
+
+    [Fact]
+    public void RefusesASavedImageMovedIntoALinkInAnotherOutline()
+    {
+        ImageInMain("cb2");
+        var path = Save();
+        Change(path, t => t.Replace("\n\n![Image 1](page_images/image-1.png)", "").Replace("Margin note", "[![Image 1](page_images/image-1.png)](https://x.test)"));
+
+        Assert.StartsWith("Can't change the outline starting \"Margin note\"", Refusal(path));
+    }
+
+    [Fact]
     public void RefusesASavedImagePutInALinkEvenWithANewImage()
     {
         ImageInMain("cb2");
