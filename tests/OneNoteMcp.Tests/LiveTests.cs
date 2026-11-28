@@ -330,18 +330,47 @@ public class LiveTests
             var before = XElement.Parse(_client.GetPageContent(pageId)).Elements(one + "Outline").ToList();
             Assert.Contains("changed\": 0", _tools.EditPage(pageId, path));
 
-            var text = File.ReadAllText(path);
-            var note = text.IndexOf("<!-- onenote-outline", text.IndexOf("Main text", StringComparison.Ordinal), StringComparison.Ordinal);
-            File.WriteAllText(path, text[..note].Replace("- item", "- item\n- added").Replace("# Live edit test", "# Live edit test renamed") + "<!-- onenote-outline -->\nNew bit\n");
+            File.WriteAllText(path, File.ReadAllText(path).Replace("- item", "- item\n- added").Replace("Margin note", "")
+                .Replace("# Live edit test", "# Live edit test renamed") + "<!-- onenote-outline -->\nNew bit\n");
 
             var result = JsonDocument.Parse(_tools.EditPage(pageId, path)).RootElement;
 
-            Assert.Equal((1, 1, 1, true), (result.GetProperty("changed").GetInt32(), result.GetProperty("deleted").GetInt32(), result.GetProperty("added").GetInt32(), result.GetProperty("title_changed").GetBoolean()));
+            Assert.Equal((1, 1, 1, true), (result.GetProperty("changed").GetInt32(), result.GetProperty("deleted").GetArrayLength(), result.GetProperty("added").GetInt32(), result.GetProperty("title_changed").GetBoolean()));
             var outlines = XElement.Parse(_client.GetPageContent(pageId)).Elements(one + "Outline").ToList();
             Assert.Equal(2, outlines.Count);
             Assert.Equal(before[0].Attribute("objectID")!.Value, outlines[0].Attribute("objectID")!.Value);
             Assert.Equal("# Live edit test renamed (deleting now)\n\nMain text\n\n- item\n- added\n\nNew bit", _tools.GetPage(pageId, inline: true));
         });
+    }
+
+    /// <summary>An outline with an image hashes the same on the next read, and keeps the image when its text changes.</summary>
+    [LiveFact]
+    public void EditsAnOutlineWithAnImage()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"onenote-edit-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "a.png"), Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+            var source = Path.Combine(folder, "source.md");
+            File.WriteAllText(source, "# Live edit image test (deleting now)\n\nBefore\n\n![x](a.png)\n\nAfter");
+            WithCreated(_tools.CreatePageFromMarkdown(SectionId(), inputPath: source), pageId =>
+            {
+                var path = Path.Combine(folder, "page.md");
+                _tools.GetPage(pageId, path, edit: true);
+                Assert.Equal(1, JsonDocument.Parse(_tools.EditPage(pageId, path)).RootElement.GetProperty("unchanged").GetInt32());
+
+                File.WriteAllText(path, File.ReadAllText(path).Replace("After", "After changed"));
+                var result = JsonDocument.Parse(_tools.EditPage(pageId, path)).RootElement;
+
+                Assert.Equal((1, 1), (result.GetProperty("changed").GetInt32(), result.GetProperty("images").GetInt32()));
+                Assert.Equal("# Live edit image test (deleting now)\n\nBefore\n\n[Image 1]\n\nAfter changed", _tools.GetPage(pageId, inline: true).Split("\n\n---\n")[0]);
+            });
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>An outline changed in OneNote after the save isn't overwritten.</summary>

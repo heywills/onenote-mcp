@@ -99,28 +99,71 @@ public sealed class PageEditTests : IDisposable
     }
 
     [Fact]
-    public void KeepsAPlacedOutlinesPlaceInHtml()
+    public void LeavesAPlacedOutlineWhereItIs()
     {
         var path = Save("html");
+        Assert.Contains("<div class=\"outline\" style=\"position:absolute;left:400pt;top:80pt;z-index:1\">\n<p>Margin note</p>\n</div>", File.ReadAllText(path));
         Change(path, t => t.Replace("Margin note", "Margin note changed"));
 
         Edit(path);
 
-        var position = Update().Element(One + "Outline")!.Element(One + "Position")!;
-        Assert.Equal(("400", "80"), (position.Attribute("x")!.Value, position.Attribute("y")!.Value));
+        // OneNote keeps the place it has now, even if the user moved the outline since the save
+        var outline = Update().Element(One + "Outline")!;
+        Assert.Equal("note", outline.Attribute("objectID")!.Value);
+        Assert.Null(outline.Element(One + "Position"));
+    }
+
+    [Fact]
+    public void DeletesAnOutlineWhoseTextIsGone()
+    {
+        var path = Save();
+        Change(path, t => t.Replace("Margin note", ""));
+
+        Assert.Equal("the outline starting \"Margin note\"", Assert.Single(Edit(path).GetProperty("deleted").EnumerateArray()).GetString());
+        Assert.Empty(_oneNote.Updated);
+        Assert.Equal(["note"], _oneNote.DeletedContent);
+    }
+
+    [Fact]
+    public void RefusesAFileThatLostAMarker()
+    {
+        var path = Save();
+        Change(path, t => System.Text.RegularExpressions.Regex.Replace(t, "<!-- onenote-outline id=\"note\"[^\n]*\n", ""));
+
+        Assert.Equal("The file has no marker for the outline starting \"Margin note\". Keep every marker: to delete an outline, remove its text and keep its marker.", Refusal(path));
+        Assert.Empty(_oneNote.DeletedContent);
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void DeletesAnOutlineWhoseTextOrMarkerIsGone(bool keepMarker)
+    [InlineData("""<one:Outline objectID="ink"><one:InkDrawing/></one:Outline>""")]
+    [InlineData("""<one:Outline objectID="empty"><one:OEChildren><one:OE objectID="e1"><one:T><![CDATA[]]></one:T></one:OE></one:OEChildren></one:Outline>""")]
+    public void LeavesAnOutlineSavedWithNoTextAlone(string outline)
+    {
+        _page = _page.Replace("</one:Page>", $"{outline}</one:Page>");
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        Assert.Equal(1, Edit(path).GetProperty("changed").GetInt32());
+        Assert.Empty(_oneNote.DeletedContent);
+    }
+
+    [Fact]
+    public void LeavesAnOutlineAloneWhenOnlyLineEndSpacesChanged()
     {
         var path = Save();
-        Change(path, t => keepMarker ? t.Replace("Margin note", "") : System.Text.RegularExpressions.Regex.Replace(t, "<!-- onenote-outline id=\"note\"[^\n]*\nMargin note\n", ""));
+        Change(path, t => t.Replace("Main text\n", "Main text  \t\n"));
 
-        Assert.Equal(1, Edit(path).GetProperty("deleted").GetInt32());
+        Assert.Equal(3, Edit(path).GetProperty("unchanged").GetInt32());
         Assert.Empty(_oneNote.Updated);
-        Assert.Equal(["note"], _oneNote.DeletedContent);
+    }
+
+    [Fact]
+    public void ReadsIndentedMarkers()
+    {
+        var path = Save("html");
+        Change(path, t => t.Replace("\n<!-- onenote-outline", "\n  <!-- onenote-outline").Replace("Main text", "Main text changed"));
+
+        Assert.Equal(1, Edit(path).GetProperty("changed").GetInt32());
     }
 
     [Fact]
@@ -193,6 +236,17 @@ public sealed class PageEditTests : IDisposable
     }
 
     [Fact]
+    public void ChecksForMissingImagesWhenTheFileDoesntSay()
+    {
+        _page = _page.Replace("<one:T><![CDATA[Main text]]></one:T>", """<one:T><![CDATA[Main text]]></one:T><one:Image><one:CallbackID callbackID="gone"/></one:Image>""");
+        _oneNote.Image = (_, id) => id == "gone" ? throw new McpException("Not downloaded") : [];
+        var path = Save();
+        Change(path, t => t.Replace(" locked=\"an image on it couldn't be saved\"", "").Replace("Main text", "Main text changed"));
+
+        Assert.Equal("Can't change or delete the outline starting \"Main text\": an image on it couldn't be saved.", Refusal(path));
+    }
+
+    [Fact]
     public void RefusesAChangeToAnImageOutsideAnyOutline()
     {
         var path = Save();
@@ -207,8 +261,7 @@ public sealed class PageEditTests : IDisposable
         var path = Save();
         Change(path, t => t.Replace("![Image 1](page_images/image-1.png)", ""));
 
-        Edit(path);
-
+        Assert.Equal("an image", Assert.Single(Edit(path).GetProperty("deleted").EnumerateArray()).GetString());
         Assert.Equal(["pic"], _oneNote.DeletedContent);
     }
 
