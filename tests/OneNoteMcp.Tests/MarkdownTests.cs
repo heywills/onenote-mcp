@@ -412,10 +412,10 @@ public class MarkdownTests
     [Fact]
     public void WritesOneNotePageLinksInTheCopyLinkForm()
     {
-        const string stored = "onenote:#Agent%20tool%20comparisons&section-id=%7BC6D0BF8C-A2F7-40C0-B0EC-AE82CCC4E004%7D&page-id=%7B070EF062-FF02-48B1-9B99-08B45AD94F1D%7D&end&base-path=https://x.sharepoint.com/OneNote/Mike%20@%20Work/Agent%20tools.one";
+        const string stored = "onenote:#Agent%20tool%20comparisons&section-id=%7BC6D0BF8C-A2F7-40C0-B0EC-AE82CCC4E004%7D&page-id=%7B070EF062-FF02-48B1-9B99-08B45AD94F1D%7D&end&base-path=https://x.sharepoint.com/OneNote/Team%20@%20Work/Agent%20tools.one";
         var markdown = Read($"<one:OE><one:T><![CDATA[<a href=\"{stored}\">Page</a>]]></one:T></one:OE>");
 
-        Assert.Equal("# P\n\n[Page](<onenote:https://x.sharepoint.com/OneNote/Mike%20@%20Work/Agent%20tools.one#Agent tool comparisons&section-id={C6D0BF8C-A2F7-40C0-B0EC-AE82CCC4E004}&page-id={070EF062-FF02-48B1-9B99-08B45AD94F1D}&end>)", markdown);
+        Assert.Equal("# P\n\n[Page](<onenote:https://x.sharepoint.com/OneNote/Team%20@%20Work/Agent%20tools.one#Agent tool comparisons&section-id={C6D0BF8C-A2F7-40C0-B0EC-AE82CCC4E004}&page-id={070EF062-FF02-48B1-9B99-08B45AD94F1D}&end>)", markdown);
         Assert.NotNull(PageLink.Parse(markdown));
     }
 

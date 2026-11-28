@@ -171,14 +171,14 @@ public class ParserTests
     public void RanksTitleMatchesFirstThenNewest()
     {
         static SearchResult Page(string id, string name, string modified) => new(id, name, "N", "S", modified);
-        var pages = new[] { Page("t-old", "Nick Bushnell - 1:1", "2025"), Page("t-new", "1:1 with nick", "2026"), Page("other", "Nick notes", "2027") };
-        var found = new[] { Page("x-old", "Standup", "2024"), Page("t-new", "1:1 with nick", "2026"), Page("x-new", "Retro", "2026-11") };
+        var pages = new[] { Page("t-old", "Ann Lee - 1:1", "2025"), Page("t-new", "1:1 with ann", "2026"), Page("other", "Ann notes", "2027") };
+        var found = new[] { Page("x-old", "Standup", "2024"), Page("t-new", "1:1 with ann", "2026"), Page("x-new", "Retro", "2026-11") };
 
-        var ranked = Hierarchy.RankSearchResults("nick 1:1", pages, found);
+        var ranked = Hierarchy.RankSearchResults("ann 1:1", pages, found);
 
         Assert.Equal(["t-new", "t-old", "x-new", "x-old"], ranked.Select(r => r.PageId));
         Assert.Equal([true, true, false, false], ranked.Select(r => r.InTitle));
-        Assert.Equal(["x-new", "t-new", "x-old"], Hierarchy.RankSearchResults("nick 1:1", null, found).Select(r => r.PageId));
+        Assert.Equal(["x-new", "t-new", "x-old"], Hierarchy.RankSearchResults("ann 1:1", null, found).Select(r => r.PageId));
     }
 
     [Theory]
@@ -201,10 +201,10 @@ public class ParserTests
         Assert.Equal(matches, Hierarchy.RankSearchResults(query, [new("p", "Project plan", "N", "S", "2026")], []).Count == 1);
 
     [Theory]
-    [InlineData("Nick Bushnell - 1:1")]
+    [InlineData("Ann Lee - 1:1")]
     [InlineData("Re: Live search (deleting now)")]
-    [InlineData("Mike + Nick 1:1")]
-    [InlineData("Mike -> Nick sync")]
+    [InlineData("Ann + Raj 1:1")]
+    [InlineData("Ann -> Raj sync")]
     public void MatchesCopiedTitles(string title) =>
         Assert.Single(Hierarchy.RankSearchResults(title, [new("p", title, "N", "S", "2026")], []));
 }
