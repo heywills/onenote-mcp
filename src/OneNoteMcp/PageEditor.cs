@@ -7,7 +7,7 @@ namespace OneNoteMcp;
 
 /// <summary>The result of <see cref="PageEditor.Edit"/>.</summary>
 /// <param name="Deleted">Each deleted outline or image, by its first line of text</param>
-public sealed record PageEdit(string Status, string PageId, string Title, bool TitleChanged, int Changed, int Added, IReadOnlyList<string> Deleted, int Unchanged, int Images, int LinkedImages);
+internal sealed record PageEdit(string Status, string PageId, string Title, bool TitleChanged, int Changed, int Added, IReadOnlyList<string> Deleted, int Unchanged, int Images, int LinkedImages);
 
 /// <summary>
 /// Applies the changes in a file <see cref="PageEditFile"/> wrote to its page, keeping the page's ID.
@@ -18,7 +18,7 @@ public sealed record PageEdit(string Status, string PageId, string Title, bool T
 /// - The update goes first, so a refused update changes nothing. Deletes follow.
 /// - A page's time can move with no content change, such as during a new page's first sync. So a stale-time refusal gets one retry, after the hashes check again.
 /// </remarks>
-public sealed partial class PageEditor(IOneNoteClient oneNote)
+internal sealed partial class PageEditor(IOneNoteClient oneNote)
 {
     private const uint StaleTime = 0x80042010;
 

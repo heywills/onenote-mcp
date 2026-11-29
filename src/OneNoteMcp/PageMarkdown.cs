@@ -9,7 +9,7 @@ namespace OneNoteMcp;
 
 /// <summary>An image on a page.</summary>
 /// <param name="Text">The text OneNote recognized in the image, on one line. Null when there's none.</param>
-public sealed record ImageRef(string CallbackId, int Index, double? Width, double? Height, string? Text = null);
+internal sealed record ImageRef(string CallbackId, int Index, double? Width, double? Height, string? Text = null);
 
 /// <summary>
 /// Converts OneNote page XML to Markdown plus image references.
@@ -21,7 +21,7 @@ public sealed record ImageRef(string CallbackId, int Index, double? Width, doubl
 /// - OneNote keeps inline formatting as styled spans, and whole-paragraph formatting on the OE's <c>style</c>.
 /// - Plain text is escaped, so text that looks like Markdown stays text.
 /// </remarks>
-public static partial class PageMarkdown
+internal static partial class PageMarkdown
 {
     private static readonly HtmlParser Parser = new();
 

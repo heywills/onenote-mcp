@@ -3,25 +3,25 @@ using System.Xml.Linq;
 
 namespace OneNoteMcp;
 
-public sealed record PageSummary(string Id, string Name, string? LastModified, int Level);
+internal sealed record PageSummary(string Id, string Name, string? LastModified, int Level);
 
-public sealed record SectionInfo(string Id, string Name, string? Path, IReadOnlyList<PageSummary> Pages);
+internal sealed record SectionInfo(string Id, string Name, string? Path, IReadOnlyList<PageSummary> Pages);
 
-public sealed record SectionGroupInfo(
+internal sealed record SectionGroupInfo(
     string Id, string Name, IReadOnlyList<SectionInfo> Sections, IReadOnlyList<SectionGroupInfo> SectionGroups);
 
-public sealed record NotebookInfo(
+internal sealed record NotebookInfo(
     string Id, string Name, string? Path, string? LastModified,
     IReadOnlyList<SectionInfo> Sections, IReadOnlyList<SectionGroupInfo> SectionGroups);
 
 /// <summary>A page that matches a search.</summary>
 /// <param name="InTitle">Every query word is in the page title</param>
-public sealed record SearchResult(string PageId, string PageName, string Notebook, string Section, string LastModified, bool InTitle = false);
+internal sealed record SearchResult(string PageId, string PageName, string Notebook, string Section, string LastModified, bool InTitle = false);
 
 /// <summary>
 /// Parses OneNote hierarchy XML (from <c>GetHierarchy</c> and <c>FindPages</c>).
 /// </summary>
-public static partial class Hierarchy
+internal static partial class Hierarchy
 {
     public static readonly XNamespace One = "http://schemas.microsoft.com/office/onenote/2013/onenote";
 

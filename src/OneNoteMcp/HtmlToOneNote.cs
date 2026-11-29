@@ -21,7 +21,7 @@ namespace OneNoteMcp;
 /// - <c>pre</c>: one OE per line, in OneNote's Code style
 /// - <c>blockquote</c>: paragraphs and lists in OneNote's Quote style. Headings, tables, and code inside a quote lose the quote.
 /// </remarks>
-public static partial class HtmlToOneNote
+internal static partial class HtmlToOneNote
 {
     /// <summary>OneNote's built-in styles: (font, size, color, italic)</summary>
     private static readonly Dictionary<string, (string Font, string Size, string Color, bool Italic)> Styles = new()

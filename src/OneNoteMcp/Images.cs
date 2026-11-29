@@ -9,7 +9,7 @@ namespace OneNoteMcp;
 /// <summary>
 /// Detects image types and shrinks images over a size limit.
 /// </summary>
-public static class Images
+internal static class Images
 {
     public static string MimeType(ReadOnlySpan<byte> data) => data switch
     {

@@ -6,11 +6,11 @@ using static OneNoteMcp.Hierarchy;
 namespace OneNoteMcp;
 
 /// <summary>A created section or section group, with the name OneNote gave it.</summary>
-public sealed record CreatedNode(string Id, string Name);
+internal sealed record CreatedNode(string Id, string Name);
 
 /// <summary>A section or section group moved to the Recycle Bin.</summary>
 /// <param name="Sections">The sections moved: 1 for a section, all of a group's, nested ones too</param>
-public sealed record DeletedNode(string Name, int Sections);
+internal sealed record DeletedNode(string Name, int Sections);
 
 /// <summary>
 /// Creates sections and section groups, and moves them to the Recycle Bin.
@@ -21,7 +21,7 @@ public sealed record DeletedNode(string Name, int Sections);
 /// - Deleting a group moves its sections, nested ones too, into the Recycle Bin one by one, without the group. OneNote renames them on a clash.
 /// - OneNote deletes the Recycle Bin itself when asked, with everything in it.
 /// </remarks>
-public sealed class Sections(IOneNoteClient oneNote)
+internal sealed class Sections(IOneNoteClient oneNote)
 {
     private static readonly char[] BadNameChars = ['\\', '/', ':', '*', '?', '"', '<', '>', '|', '#'];
 

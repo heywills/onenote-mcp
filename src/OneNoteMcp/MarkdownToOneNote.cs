@@ -7,7 +7,7 @@ namespace OneNoteMcp;
 /// <summary>
 /// Converts Markdown to the HTML that <see cref="HtmlToOneNote"/> takes.
 /// </summary>
-public static class MarkdownToOneNote
+internal static class MarkdownToOneNote
 {
     private const char ByteOrderMark = '\uFEFF';
 

@@ -8,7 +8,7 @@ namespace OneNoteMcp;
 /// <param name="Type">OneNote's tag type, kept so the tag reads back the same</param>
 /// <param name="Symbol">OneNote's symbol for the tag</param>
 /// <param name="Done">A checked checkbox</param>
-public sealed record Tag(string Name, int Type, int Symbol, bool Done)
+internal sealed record Tag(string Name, int Type, int Symbol, bool Done)
 {
     /// <summary>The To Do tag that a Markdown task item becomes.</summary>
     public static Tag ToDo(bool done) => new("To Do", 0, 3, done);
@@ -28,7 +28,7 @@ public sealed record Tag(string Name, int Type, int Symbol, bool Done)
 /// - Markdown: a checkbox tag is a task item (<c>- [ ]</c>, <c>- [x]</c>). Other tags are their name in brackets, such as <c>[Important]</c>.
 /// - HTML: a checkbox <c>input</c> or a <c>span class="tag"</c>, with <c>data-tag</c> attributes so every tag reads back.
 /// </remarks>
-public static class PageTags
+internal static class PageTags
 {
     /// <summary>The page's tag definitions by index.</summary>
     public static Dictionary<string, Tag> Definitions(XElement page) =>

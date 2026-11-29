@@ -8,7 +8,7 @@ namespace OneNoteMcp;
 /// <param name="SectionPath">The section's full <c>.one</c> URL, or, for a web link, the site URL.</param>
 /// <param name="RelativePath">For a web link, the section's path inside the site. Otherwise null.</param>
 /// <param name="PageGuid">The <c>page-id</c> GUID.</param>
-public sealed partial record PageLink(string SectionPath, string? RelativePath, string PageGuid)
+internal sealed partial record PageLink(string SectionPath, string? RelativePath, string PageGuid)
 {
     /// <summary>
     /// Parses the <c>onenote:</c> link or the <c>Doc.aspx</c> web link. Returns null for anything else.

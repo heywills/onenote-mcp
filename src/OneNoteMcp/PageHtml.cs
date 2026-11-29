@@ -16,7 +16,7 @@ namespace OneNoteMcp;
 /// - A page with several outlines, such as margin notes beside the main text, writes each, and each image placed on the page, as a <c>div class="outline"</c> at its place.
 /// - Ink and paragraph spacing aren't kept.
 /// </remarks>
-public static class PageHtml
+internal static class PageHtml
 {
     /// <param name="imageHtml">The HTML for each image. Default: an <c>img</c> with its callback ID and no source.</param>
     public static (string Html, IReadOnlyList<ImageRef> Images) Convert(string xml, Func<ImageRef, string>? imageHtml = null)

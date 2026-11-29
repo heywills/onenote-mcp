@@ -12,7 +12,7 @@ namespace OneNoteMcp;
 /// - OneNote replaces an outline's paragraphs with the ones sent, so joining re-sends the whole outline as read. That's safe only for content seen to survive it, so anything else gets a new outline below instead.
 /// - Placed outlines in the content, such as margin notes, flatten into it: their places come from another page.
 /// </remarks>
-public static class PageAppends
+internal static class PageAppends
 {
     /// <summary>Outline content that survives a re-send, checked live: text, lists, tags, tables, and images with their OCR text.</summary>
     private static readonly HashSet<string> Resendable =
