@@ -313,6 +313,7 @@ public class HtmlToOneNoteTests
     [Theory]
     [InlineData("<p><input type=\"checkbox\"></p>", true)]
     [InlineData("<p> </p><!-- note -->", false)]
+    [InlineData("<body><style>p{color:red}</style><script>x()</script></body>", false)]
     public void FindsContent(string html, bool expected) =>
         Assert.Equal(expected, HtmlToOneNote.HasContent(html));
 

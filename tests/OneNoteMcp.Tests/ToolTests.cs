@@ -430,6 +430,33 @@ public sealed class ToolTests : IDisposable
         Assert.Equal(new DateTime(2026, 11, 28, 6, 2, 35, DateTimeKind.Utc), Assert.Single(_oneNote.UpdateTimes));
     }
 
+    [Fact]
+    public void AppendsAnUntitledPageWithoutTheMarker()
+    {
+        AppendablePage();
+        // OneNote names an untitled page after its first line
+        _oneNote.PageContent = Only("page", AppendPage.Replace("<![CDATA[P]]>", "<![CDATA[]]>").Replace("name=\"P\"", "name=\"Old\""));
+
+        var result = JsonDocument.Parse(_tools.AppendToPage("page", "#\n\nNew", format: "markdown")).RootElement;
+
+        Assert.Equal("", result.GetProperty("title").GetString());
+        var update = XElement.Parse(Assert.Single(_oneNote.Updated));
+        Assert.Equal(["Old", "New"], update.Element(XName.Get("Outline", FakeOneNote.Ns))!.Descendants(XName.Get("T", FakeOneNote.Ns)).Select(t => t.Value));
+        Assert.Equal("Pass content or inputPath", Assert.Throws<McpException>(() => _tools.AppendToPage("page", "#", format: "markdown")).Message);
+    }
+
+    [Fact]
+    public void CreatesATitledPageWithoutTheMarker()
+    {
+        _oneNote.NewPage = _ => "new";
+        _oneNote.PageContent = Only("new", FakeOneNote.Page());
+
+        _tools.CreatePage("section", "#\n\nFirst line", "Copy", format: "markdown");
+
+        var page = XElement.Parse(Assert.Single(_oneNote.Updated));
+        Assert.Equal(["Copy", "First line"], page.Descendants(XName.Get("T", FakeOneNote.Ns)).Select(t => t.Value));
+    }
+
     [Theory]
     [InlineData("added.html", true)]
     [InlineData("added.md", false)]

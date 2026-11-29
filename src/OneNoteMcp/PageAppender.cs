@@ -28,7 +28,8 @@ internal sealed class PageAppender(IOneNoteClient oneNote)
     /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
     public PageAppend Append(string pageId, string html, bool fromMarkdown, Func<string, long, byte[]?>? loadImage)
     {
-        var self = ReadPage(oneNote, pageId);
+        // Refuses a non-page or a page in Deleted Pages
+        ReadPage(oneNote, pageId);
         var page = XElement.Parse(oneNote.GetPageContent(pageId));
         var lastModified = LastModified(page);
         // Without the time, a re-sent outline could overwrite an edit made since the read
@@ -44,7 +45,7 @@ internal sealed class PageAppender(IOneNoteClient oneNote)
             oneNote.UpdatePageContent(append.Update.ToString(SaveOptions.DisableFormatting));
         }
 
-        return new PageAppend("appended", pageId, (string?)self.Attribute("name") ?? "",
+        return new PageAppend("appended", pageId, PageMarkdown.Parts(page).Title,
             append.Joined ? "end of the bottom outline" : "new outline at the bottom", append.Embedded, append.Linked);
     }
 

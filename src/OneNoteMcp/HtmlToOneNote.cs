@@ -169,9 +169,21 @@ internal static partial class HtmlToOneNote
     }
 
     /// <summary>Whether the document's body shows text, an image, a table, a rule, or a checkbox.</summary>
-    public static bool HasContent(string html) =>
-        new HtmlParser().ParseDocument(html).Body is { } body
-        && (!string.IsNullOrWhiteSpace(body.TextContent) || body.QuerySelector("img, table, hr, input") is not null);
+    public static bool HasContent(string html)
+    {
+        if (new HtmlParser().ParseDocument(html).Body is not { } body)
+        {
+            return false;
+        }
+
+        // Their text isn't shown
+        foreach (var hidden in body.QuerySelectorAll("style, script, template, noscript"))
+        {
+            hidden.Remove();
+        }
+
+        return !string.IsNullOrWhiteSpace(body.TextContent) || body.QuerySelector("img, table, hr, input") is not null;
+    }
 
     private static bool IsInline(INode n) => n is IText || (n is IElement e && Inline.Contains(e.LocalName));
 

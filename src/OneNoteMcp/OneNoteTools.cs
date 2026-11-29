@@ -389,6 +389,10 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
                 title = heading ?? "";
             }
         }
+        else if (!html)
+        {
+            body = MarkdownToOneNote.WithoutUntitledMarker(body);
+        }
 
         // Checked after the title comes off, so "#" alone is refused too. As HTML, so a lone comment counts as empty.
         var bodyHtml = html ? body : MarkdownToOneNote.ToHtml(body);
@@ -406,7 +410,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Add content to the bottom of a page, keeping its ID.
         The content joins the end of the outline that reaches furthest down, which is re-sent as read. It goes in a new outline below instead when something else on the page reaches lower, when that outline holds something unsafe to re-send, such as an attached file, or when OneNote refuses it, such as when the page's last-modified time changed since the read.
         Placed outlines in HTML, such as margin notes, flatten into the content.
-        Markdown or HTML as onenote_create_page takes, without the title: a leading "# " heading stays a heading.
+        Markdown or HTML as onenote_create_page takes, without the title: a leading "# " heading stays a heading, and a bare "#" is dropped.
         """ + InputFormatRule + ImagesDescription)]
     public string AppendToPage(
         [Description("The page ID")] string pageId,
@@ -421,6 +425,15 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         }
 
         var html = IsHtml(format, inputPath, nameof(inputPath));
+        if (!html)
+        {
+            body = MarkdownToOneNote.WithoutUntitledMarker(body);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                throw new McpException("Pass content or inputPath");
+            }
+        }
+
         var folder = ImageFolder(inputPath);
         return ToJson(new PageAppender(oneNote).Append(Required(pageId, nameof(pageId)), html ? body : MarkdownToOneNote.ToHtml(body), fromMarkdown: !html,
             (src, maxBytes) => PageFiles.ReadImage(src, folder, maxBytes)));

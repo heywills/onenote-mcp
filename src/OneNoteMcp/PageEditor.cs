@@ -35,6 +35,7 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
             throw new McpException($"The file is for page {file.PageId}, not {pageId}");
         }
 
+        // Refuses a non-page or a page in Deleted Pages
         PageAppender.ReadPage(oneNote, pageId);
         var page = XElement.Parse(oneNote.GetPageContent(pageId));
         var current = PageEditFile.Objects(page).ToDictionary(e => (string)e.Attribute("objectID")!);
