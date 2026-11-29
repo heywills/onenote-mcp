@@ -12,6 +12,12 @@ Windows behavior, from Windows docs and the server's path checks. No live tests.
 - Reading a file follows every symbolic link or junction on its path, including ones in the folders above it.
 - OneDrive placeholders are reparse points, but have no `LinkTarget`.
 
+## OneDrive sync folders
+
+- The `OneDrive` environment variables name only the main account's folder. Synced SharePoint libraries sit elsewhere, such as `%USERPROFILE%\<Org>\<Site> - Documents`. (probe)
+- `HKCU\Software\Microsoft\OneDrive\Accounts\*` has each account's `UserFolder`, and its synced libraries in `ScopeIdToMountPointPathCache`. (probe)
+- `HKCU\Software\SyncEngines\Providers\OneDrive\*` has each synced folder's `MountPoint`, its web URL in `UrlNamespace`, and its site in `WebUrl`. `LibraryType` is `teamsite`, `mysite`, or `personal`. (probe)
+
 ## Names
 
 - Windows drops a trailing dot or space from a file name, so the file lands under another name.

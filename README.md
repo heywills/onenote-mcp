@@ -168,7 +168,8 @@ Search matches page titles that contain every query word, then page text through
 ### Notebooks
 
 `onenote_create_notebook` takes the notebook's folder, ending in its name: a OneDrive or SharePoint URL, or an absolute local path. It opens a notebook already there, and its `status` says which.
-- Refuses a local folder with other files, or one OneDrive syncs, such as a SharePoint library. Pass its web URL instead, so OneNote syncs the notebook itself.
+- OneNote keeps notebooks in `Documents/OneNote` in OneDrive, and in `SiteAssets` on a team site.
+- Refuses a local folder with other files, or one OneDrive syncs, such as a SharePoint library. The error names the web URL to pass instead, so OneNote syncs the notebook itself.
 - A web URL's status is "created or opened": OneNote doesn't say which.
 
 There's no notebook delete: COM can't delete one. `onenote_close_notebook` undoes a mistake, and leaves the files.

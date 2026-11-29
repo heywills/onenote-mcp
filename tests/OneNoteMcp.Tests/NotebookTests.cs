@@ -189,6 +189,25 @@ public sealed class NotebookTests : IDisposable
         Assert.Empty(_oneNote.Opened);
     }
 
+    /// <summary>Every synced team site library this machine has.</summary>
+    [Fact]
+    public void NamesTheWebUrlAndSiteAssetsForATeamSiteLibrary()
+    {
+        using var providers = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SyncEngines\Providers\OneDrive");
+        var libraries = (providers?.GetSubKeyNames() ?? [])
+            .Select(name => providers!.OpenSubKey(name)!)
+            .Where(key => key.GetValue("LibraryType") as string == "teamsite")
+            .Select(key => (Root: (string)key.GetValue("MountPoint")!, Url: (string)key.GetValue("UrlNamespace")!, Site: ((string)key.GetValue("WebUrl")!).TrimEnd('/')))
+            .ToList();
+
+        Assert.All(libraries, library =>
+        {
+            var message = Assert.Throws<McpException>(() => _tools.CreateNotebook(Path.Combine(library.Root, "Notes", "Work"))).Message;
+            Assert.Contains($": {library.Url.TrimEnd('/')}/Notes/Work.", message);
+            Assert.EndsWith($"such as {library.Site}/SiteAssets/Work.", message);
+        });
+    }
+
     private static string ShortPath(string path)
     {
         var buffer = new System.Text.StringBuilder(1024);
