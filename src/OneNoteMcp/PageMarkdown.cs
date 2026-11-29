@@ -739,8 +739,9 @@ public static partial class PageMarkdown
             return false;
         }
 
+        // Both sides unescaped: text such as onenote://host/%E2%80%A6 gets a link to itself
         var target = LettersAndDigits(Uri.UnescapeDataString(href));
-        var shown = LettersAndDigits(text);
+        var shown = LettersAndDigits(Uri.UnescapeDataString(text));
         return shown.Length > 0 && (target == shown || target == "file" + shown);
     }
 

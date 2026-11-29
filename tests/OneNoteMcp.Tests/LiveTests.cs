@@ -132,7 +132,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
 
             func<strong>(x)</strong> and [`a[0]`](https://x.test/code)
 
-            Paths OneNote links: `\\server\my share` and `\\?\Volume{"{GUID}"}\`
+            Paths OneNote links: `\\server\my share`, `\\?\Volume{"{GUID}"}\`, and `onenote://host/%E2%80%A6`
 
             - nested code
 
