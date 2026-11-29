@@ -34,7 +34,7 @@ public sealed class ToolTests : IDisposable
         _oneNote.PageContent = Only("new", FakeOneNote.Page());
         _oneNote.Update = _ => throw new McpException("Update failed");
 
-        Assert.Equal("Update failed", Assert.Throws<McpException>(() => _tools.CreatePage("section", "T", "<p>x</p>")).Message);
+        Assert.Equal("Update failed", Assert.Throws<McpException>(() => _tools.CreatePage("section", "<p>x</p>", "T", format: "html")).Message);
         Assert.Equal([("new", true)], _oneNote.Deleted);
     }
 
@@ -46,7 +46,7 @@ public sealed class ToolTests : IDisposable
         _oneNote.Update = _ => throw new McpException("Update failed");
         _oneNote.Delete = (_, _) => throw new InvalidOperationException("Delete failed");
 
-        Assert.Equal("Update failed", Assert.Throws<McpException>(() => _tools.CreatePage("section", "T", "<p>x</p>")).Message);
+        Assert.Equal("Update failed", Assert.Throws<McpException>(() => _tools.CreatePage("section", "<p>x</p>", "T", format: "html")).Message);
         Assert.Equal([("new", true)], _oneNote.Deleted);
     }
 
@@ -56,10 +56,27 @@ public sealed class ToolTests : IDisposable
         _oneNote.NewPage = _ => "new";
         _oneNote.PageContent = Only("new", FakeOneNote.Page());
 
-        Assert.Contains("\"page_id\": \"new\"", _tools.CreatePage("section", "Q&A"));
+        Assert.Contains("\"page_id\": \"new\"", _tools.CreatePage("section", title: "Q&A"));
         var page = System.Xml.Linq.XElement.Parse(Assert.Single(_oneNote.Updated));
         Assert.Equal("Q&amp;A", page.Element(System.Xml.Linq.XName.Get("Title", FakeOneNote.Ns))!.Value);
         Assert.Empty(_oneNote.Deleted);
+    }
+
+    [Theory]
+    [InlineData("page.htm", "", "T")]
+    [InlineData("page.HTML", "", "T")]
+    [InlineData("page.md", "html", "T")]
+    [InlineData("page.html", "markdown", "x")]
+    [InlineData("page.txt", "", "x")]
+    public void TakesTheFormatFromTheInputPath(string name, string format, string title)
+    {
+        _oneNote.NewPage = _ => "new";
+        _oneNote.PageContent = Only("new", FakeOneNote.Page());
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, name);
+        File.WriteAllText(path, "# x\n\n<html><head><title>T</title></head><body><p>y</p></body></html>");
+
+        Assert.Contains($"\"title\": \"{title}\"", _tools.CreatePage("section", inputPath: path, format: format));
     }
 
     [Fact]

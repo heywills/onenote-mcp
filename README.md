@@ -66,8 +66,7 @@ Ask in plain language. For example:
 | `onenote_get_page_raw` | Save a page as OneNote XML, for debugging |
 | `onenote_get_page_images` | Images on a page, for the AI to see |
 | `onenote_get_image` | One image from a page |
-| `onenote_create_page` | New page from HTML |
-| `onenote_create_page_from_markdown` | New page from Markdown |
+| `onenote_create_page` | New page from Markdown or HTML |
 | `onenote_edit_page` | Apply changes to a saved page |
 | `onenote_append_to_page` | Add Markdown or HTML to the bottom of a page |
 | `onenote_move_page` | Move a page and its subpages, or reorder it |
