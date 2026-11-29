@@ -28,7 +28,7 @@ Verified facts about the systems this server calls. Details are in each topic.
 
 ## Windows files
 
-- [Windows files](topics/windows-files.md): network paths send credentials, OneDrive placeholders, names Windows changes
+- [Windows files](topics/windows-files.md): network paths send credentials, OneDrive placeholders and sync folders, names Windows changes
 
 ## Libraries
 

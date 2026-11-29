@@ -127,6 +127,19 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
     [GeneratedRegex(@"\.(aspx|one|onetoc2)/?$", RegexOptions.IgnoreCase)]
     private static partial Regex FileUrl();
 
+    /// <summary>Names the web URL to pass instead: for a team site, Site Assets first, where OneNote keeps its notebooks.</summary>
+    private static string SyncedMessage(SyncedPath synced, string name)
+    {
+        var message = $"path is in a folder OneDrive syncs ({synced.Root}). Pass a web URL instead, so OneNote syncs the notebook itself";
+        if (synced.SiteUrl is not null)
+        {
+            message += $". Team sites keep notebooks in Site Assets: {synced.SiteUrl}/SiteAssets/{OneDriveFolders.EscapeSegment(name)}";
+            return synced.Url is null ? message + "." : $"{message}. Or this folder's URL: {synced.Url}.";
+        }
+
+        return synced.Url is null ? message + "." : $"{message}: {synced.Url}.";
+    }
+
     private static McpException NoFolderName() => new("path needs the notebook's folder name at the end");
 
     /// <summary>created or opened, for a local folder.</summary>
@@ -134,9 +147,9 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
     {
         try
         {
-            if (OneDriveFolders.Containing(path) is { } root)
+            if (OneDriveFolders.Containing(path) is { } synced)
             {
-                throw new McpException($"path is in a folder OneDrive syncs ({root}). Pass the folder's OneDrive or SharePoint web URL instead, so OneNote syncs the notebook itself.");
+                throw new McpException(SyncedMessage(synced, System.IO.Path.GetFileName(path)));
             }
 
             if (File.Exists(path))
