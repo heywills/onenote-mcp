@@ -11,7 +11,7 @@ namespace OneNoteMcp;
 /// - Checks run before any OneNote call, so a bad path fails fast and leaves nothing behind.
 /// - File errors become <see cref="McpException"/>, so the agent sees the reason.
 /// </remarks>
-public static partial class PageFiles
+internal static partial class PageFiles
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 

@@ -10,22 +10,24 @@ public class OutputTests
 {
     private readonly OneNoteTools _tools = new(new FakeOneNote());
 
-    public static TheoryData<Func<OneNoteTools, string, string>> Tools => new()
+    private static readonly Dictionary<string, Func<OneNoteTools, string, string>> Calls = new()
     {
-        (tools, path) => tools.GetPage("{page}", path),
-        (tools, path) => tools.GetPageByLink("onenote:https://x.test/S.one#P&section-id={A}&page-id={B}&end", path),
-        (tools, path) => tools.GetPageRaw("{page}", path),
+        [nameof(OneNoteTools.GetPage)] = (tools, path) => tools.GetPage("{page}", path),
+        [nameof(OneNoteTools.GetPageByLink)] = (tools, path) => tools.GetPageByLink("onenote:https://x.test/S.one#P&section-id={A}&page-id={B}&end", path),
+        [nameof(OneNoteTools.GetPageRaw)] = (tools, path) => tools.GetPageRaw("{page}", path),
     };
 
-    [Theory]
-    [MemberData(nameof(Tools))]
-    public void NeedsAPathOrInline(Func<OneNoteTools, string, string> tool) =>
-        Assert.Contains("Pass outputPath", Assert.Throws<McpException>(() => tool(_tools, "")).Message);
+    public static TheoryData<string> Tools => new(Calls.Keys);
 
     [Theory]
     [MemberData(nameof(Tools))]
-    public void NeedsAnAbsolutePath(Func<OneNoteTools, string, string> tool) =>
-        Assert.Contains("must be absolute", Assert.Throws<McpException>(() => tool(_tools, @"notes\page.md")).Message);
+    public void NeedsAPathOrInline(string tool) =>
+        Assert.Contains("Pass outputPath", Assert.Throws<McpException>(() => Calls[tool](_tools, "")).Message);
+
+    [Theory]
+    [MemberData(nameof(Tools))]
+    public void NeedsAnAbsolutePath(string tool) =>
+        Assert.Contains("must be absolute", Assert.Throws<McpException>(() => Calls[tool](_tools, @"notes\page.md")).Message);
 
     [Theory]
     [InlineData(@"C:\work\")]

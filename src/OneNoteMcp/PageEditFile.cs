@@ -15,7 +15,7 @@ namespace OneNoteMcp;
 /// - Each outline's marker holds its ID and a hash of its text in the file, so an unchanged outline is left alone.
 /// - Each outline is written on its own, so its text doesn't depend on the outlines around it.
 /// </remarks>
-public static partial class PageEditFile
+internal static partial class PageEditFile
 {
     /// <summary>Text under a marker in the file.</summary>
     /// <param name="Id">The outline's or image's ID. Null for new content.</param>

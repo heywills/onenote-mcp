@@ -8,7 +8,7 @@ namespace OneNoteMcp;
 /// <remarks>
 /// - OneNote failures are <see cref="ModelContextProtocol.McpException"/>.
 /// </remarks>
-public interface IOneNoteClient
+internal interface IOneNoteClient
 {
     /// <summary>Hierarchy XML from <paramref name="startNodeId"/> down to <paramref name="scope"/>. Empty for all notebooks.</summary>
     string GetHierarchy(string startNodeId, HierarchyScope scope);

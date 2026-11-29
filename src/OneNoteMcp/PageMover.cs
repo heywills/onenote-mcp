@@ -7,12 +7,12 @@ using static OneNoteMcp.Hierarchy;
 namespace OneNoteMcp;
 
 /// <summary>A moved page's old and new IDs.</summary>
-public sealed record MovedPage(string OldId, string NewId, string Title);
+internal sealed record MovedPage(string OldId, string NewId, string Title);
 
 /// <summary>The result of <see cref="PageMover.Move"/>.</summary>
 /// <param name="PageId">The page's new ID</param>
 /// <param name="Moved">Every moved page, the page and then its subpages</param>
-public sealed record PageMove(string Status, string PageId, string Title, string Section, IReadOnlyList<MovedPage> Moved);
+internal sealed record PageMove(string Status, string PageId, string Title, string Section, IReadOnlyList<MovedPage> Moved);
 
 /// <summary>
 /// Moves a page and its subpages with <c>UpdateHierarchy</c>, and finds their new IDs.
@@ -21,7 +21,7 @@ public sealed record PageMove(string Status, string PageId, string Title, string
 /// - Reads only the page, its section, and the target, so an offline notebook elsewhere doesn't matter.
 /// - A page that changes section gets a new ID. Its link's page-id stays, which is how the new ID is found.
 /// </remarks>
-public sealed partial class PageMover(IOneNoteClient oneNote)
+internal sealed partial class PageMover(IOneNoteClient oneNote)
 {
     public PageMove Move(string pageId, string sectionId, string afterPageId)
     {

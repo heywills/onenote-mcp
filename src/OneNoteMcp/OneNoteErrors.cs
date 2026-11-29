@@ -3,7 +3,7 @@ namespace OneNoteMcp;
 /// <summary>
 /// Turns OneNote COM error codes into messages an agent can act on.
 /// </summary>
-public static class OneNoteErrors
+internal static class OneNoteErrors
 {
     private static readonly Dictionary<uint, string> Messages = new()
     {

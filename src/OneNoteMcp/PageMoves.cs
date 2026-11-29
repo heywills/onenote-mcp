@@ -11,7 +11,7 @@ namespace OneNoteMcp;
 /// - Adding a page from another section, in any notebook, moves it there. The page gets a new ID, but its link's page-id stays.
 /// - A section lists subpages as the pages after their parent with a deeper <c>pageLevel</c>.
 /// </remarks>
-public static class PageMoves
+internal static class PageMoves
 {
     /// <summary>A page and its subpages: the pages right after it with a deeper level.</summary>
     public static IReadOnlyList<XElement> WithSubpages(XElement page)

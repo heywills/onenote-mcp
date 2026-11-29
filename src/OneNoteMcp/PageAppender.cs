@@ -8,7 +8,7 @@ namespace OneNoteMcp;
 
 /// <summary>The result of <see cref="PageAppender.Append"/>.</summary>
 /// <param name="Placed">Where the content went: the end of the bottom outline, or a new outline below it</param>
-public sealed record PageAppend(string Status, string PageId, string Title, string Placed, int Images, int LinkedImages);
+internal sealed record PageAppend(string Status, string PageId, string Title, string Placed, int Images, int LinkedImages);
 
 /// <summary>
 /// Adds content to the bottom of a page, keeping its ID and what's already on it.
@@ -17,7 +17,7 @@ public sealed record PageAppend(string Status, string PageId, string Title, stri
 /// - Joining re-sends the bottom outline, so it passes the page's last-modified time: OneNote refuses it if the page changed since the read.
 /// - When OneNote refuses the joined outline, which changes nothing, the content goes in a new outline.
 /// </remarks>
-public sealed class PageAppender(IOneNoteClient oneNote)
+internal sealed class PageAppender(IOneNoteClient oneNote)
 {
     /// <summary>OneNote's codes for an update it refused: malformed or invalid XML, a missing page or object, an image it couldn't insert, a read-only section or page, or a page changed since the read.</summary>
     private static readonly HashSet<uint> Refusals = [0x80042000, 0x80042001, 0x80042005, 0x80042007, 0x8004200B, 0x8004200C, 0x8004200E, 0x80042010, 0x80042014];

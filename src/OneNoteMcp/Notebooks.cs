@@ -8,7 +8,7 @@ namespace OneNoteMcp;
 
 /// <summary>A notebook created, opened, or closed.</summary>
 /// <param name="Status">created, opened, already open, or created or opened</param>
-public sealed record NotebookResult(string Id, string Name, string Path, string Status);
+internal sealed record NotebookResult(string Id, string Name, string Path, string Status);
 
 /// <summary>
 /// Creates or opens notebooks, and closes them.
@@ -20,7 +20,7 @@ public sealed record NotebookResult(string Id, string Name, string Path, string 
 /// - A local notebook's folder stays empty until it has a section, so one reopened before then reads as created.
 /// - Closing leaves the files. COM can't delete a notebook. A reopened notebook gets a new ID.
 /// </remarks>
-public sealed partial class Notebooks(IOneNoteClient oneNote)
+internal sealed partial class Notebooks(IOneNoteClient oneNote)
 {
     private const string NotebookFileExtension = ".onetoc2";
 
