@@ -567,6 +567,7 @@ public static partial class PageMarkdown
     {
         var body = Parser.ParseDocument($"<body>{html}</body>").Body!;
         var paragraph = StyleOf(paragraphStyle);
+        UnwrapCodeAutolinks(body, paragraph.Code);
         var ignore = (
             Bold: ignoreUniformBold && (paragraph.Bold || AllTextHas(body, (s, tag) => s.Bold || tag is "b" or "strong")),
             Italic: ignoreUniformItalic && (paragraph.Italic || AllTextHas(body, (s, tag) => s.Italic || tag is "i" or "em")),
@@ -710,6 +711,46 @@ public static partial class PageMarkdown
         var text = code ? CodeSpan(inner.Trim()) : inner.Trim();
         return $"[{text}]({LinkDestination(href)})";
     }
+
+    /// <summary>Removes links OneNote added itself around code-font text, so the code span stays whole.</summary>
+    /// <remarks>
+    /// - OneNote links every URL and Windows path on write, even in code font: <c>\\server\my share</c> gets a link around <c>\\server\my</c>.
+    /// - Such a link's text is a URL or an absolute path, and its target spells that text, maybe with <c>file</c> in front, so their letters and digits match.
+    /// - A link the user made on other text, such as a relative path, stays: OneNote wouldn't link it again.
+    /// - Writing the page again links the text again.
+    /// </remarks>
+    /// <param name="paragraphCode">The whole paragraph is code font</param>
+    private static void UnwrapCodeAutolinks(IElement body, bool paragraphCode)
+    {
+        foreach (var a in body.QuerySelectorAll("a[href]").ToList())
+        {
+            if (IsAutolink(a.GetAttribute("href")!, a.TextContent) && (paragraphCode || AllTextIsCode(a)))
+            {
+                a.Replace([.. a.ChildNodes]);
+            }
+        }
+    }
+
+    private static bool IsAutolink(string href, string text)
+    {
+        // Only text OneNote links by itself: a URL with a scheme, a \\ path, or a drive path
+        if (!LinkableText().IsMatch(text.Trim()))
+        {
+            return false;
+        }
+
+        var target = LettersAndDigits(Uri.UnescapeDataString(href));
+        var shown = LettersAndDigits(text);
+        return shown.Length > 0 && (target == shown || target == "file" + shown);
+    }
+
+    private static string LettersAndDigits(string s) => new([.. s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
+
+    /// <summary>Whether every piece of text in the link is in code font, by its own style or an enclosing one.</summary>
+    private static bool AllTextIsCode(IElement a) =>
+        a.Descendants<IText>().Where(t => t.Data.Trim().Length > 0).All(t =>
+            t.GetAncestors().OfType<IElement>().TakeWhile(e => e.LocalName != "body")
+                .Any(e => e.LocalName == "code" || StyleOf(e.GetAttribute("style") ?? "").Code));
 
     private static bool HasLink(IElement e) => e.QuerySelector("a[href]") is not null;
 
@@ -1009,6 +1050,10 @@ public static partial class PageMarkdown
     /// <summary>A URL a CommonMark autolink can hold: a scheme, and no spaces, angle brackets, or backslashes.</summary>
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\\]*$")]
     private static partial Regex AutolinkUrl();
+
+    /// <summary>Text OneNote links by itself: a URL with a scheme, a <c>\\</c> path, or a drive path.</summary>
+    [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9+.-]{1,31}:|\\\\|[A-Za-z]:\\)")]
+    private static partial Regex LinkableText();
 
     /// <summary>A OneNote link stored relative to its section: the fragment, then the base path.</summary>
     [GeneratedRegex(@"^onenote:#(.*?)&base-path=(.+)$")]
