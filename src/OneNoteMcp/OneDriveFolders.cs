@@ -25,26 +25,29 @@ internal static class OneDriveFolders
     private static readonly string[] Variables = ["OneDrive", "OneDriveCommercial", "OneDriveConsumer"];
 
     /// <summary>The synced folder <paramref name="path"/> is in, or null.</summary>
+    /// <remarks>
+    /// - The deepest folder wins: a team library added as a shortcut sits inside the account's own folder.
+    /// </remarks>
     public static SyncedPath? Containing(string path)
     {
         var real = RealPath(path);
-        foreach (var (root, url, siteUrl) in Roots())
+        var match = Roots()
+            .Select(r => (r.Root, r.Url, r.SiteUrl, Prefix: RealRoot(r.Root) is { } realRoot ? (realRoot.EndsWith('\\') ? realRoot : realRoot + "\\") : null))
+            .Where(r => r.Prefix is not null && (real + "\\").StartsWith(r.Prefix, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(r => r.Prefix!.Length)
+            .FirstOrDefault();
+        if (match.Prefix is null)
         {
-            if (RealRoot(root) is not { } realRoot)
-            {
-                continue;
-            }
-
-            var prefix = realRoot.EndsWith('\\') ? realRoot : realRoot + "\\";
-            if ((real + "\\").StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                var relative = real.Length > prefix.Length ? real[prefix.Length..].Replace('\\', '/') : "";
-                return new SyncedPath(root, url is null ? null : url.TrimEnd('/') + "/" + relative, siteUrl);
-            }
+            return null;
         }
 
-        return null;
+        var relative = real.Length > match.Prefix.Length ? string.Join('/', real[match.Prefix.Length..].Split('\\').Select(EscapeSegment)) : "";
+        return new SyncedPath(match.Root, match.Url is null ? null : match.Url.TrimEnd('/') + "/" + relative, match.SiteUrl);
     }
+
+    /// <summary>Escapes what would end or change a URL path, and leaves spaces as OneDrive stores them.</summary>
+    private static string EscapeSegment(string segment) =>
+        segment.Replace("%", "%25").Replace("#", "%23").Replace("?", "%3F");
 
     /// <summary>The root's real path, or null when it can't be read, such as a stale entry for a removed drive.</summary>
     private static string? RealRoot(string root)

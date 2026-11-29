@@ -156,6 +156,24 @@ public sealed class NotebookTests : IDisposable
     }
 
     [Fact]
+    public void NamesTheDeepestSyncedFolder()
+    {
+        var inner = Path.Combine(_folder, "Shortcut");
+        var saved = Environment.GetEnvironmentVariable("OneDriveCommercial");
+
+        // OneDriveCommercial comes first, so the outer folder is found first
+        Environment.SetEnvironmentVariable("OneDriveCommercial", _folder);
+        try
+        {
+            RefusesInOneDrive(inner, Path.Combine(inner, "Work"), $"({inner})");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OneDriveCommercial", saved);
+        }
+    }
+
+    [Fact]
     public void RefusesAFolderWhenOneDriveIsADriveRoot() =>
         RefusesInOneDrive(Path.GetPathRoot(_folder)!, Path.Combine(_folder, "Work"));
 
@@ -195,16 +213,17 @@ public sealed class NotebookTests : IDisposable
     {
         using var providers = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SyncEngines\Providers\OneDrive");
         var libraries = (providers?.GetSubKeyNames() ?? [])
-            .Select(name => providers!.OpenSubKey(name)!)
-            .Where(key => key.GetValue("LibraryType") as string == "teamsite")
-            .Select(key => (Root: (string)key.GetValue("MountPoint")!, Url: (string)key.GetValue("UrlNamespace")!, Site: ((string)key.GetValue("WebUrl")!).TrimEnd('/')))
+            .Select(name => providers!.OpenSubKey(name))
+            .Where(key => key?.GetValue("LibraryType") as string == "teamsite")
+            .Select(key => (Root: key!.GetValue("MountPoint") as string, Url: key.GetValue("UrlNamespace") as string, Site: (key.GetValue("WebUrl") as string)?.TrimEnd('/')))
+            .Where(library => library is { Root: not null, Url: not null, Site: not null })
             .ToList();
 
         Assert.All(libraries, library =>
         {
-            var message = Assert.Throws<McpException>(() => _tools.CreateNotebook(Path.Combine(library.Root, "Notes", "Work"))).Message;
-            Assert.Contains($": {library.Url.TrimEnd('/')}/Notes/Work.", message);
-            Assert.EndsWith($"such as {library.Site}/SiteAssets/Work.", message);
+            var message = Assert.Throws<McpException>(() => _tools.CreateNotebook(Path.Combine(library.Root!, "R&D #2", "Work"))).Message;
+            Assert.Contains($"Site Assets: {library.Site}/SiteAssets/Work. ", message);
+            Assert.EndsWith($"Or this folder's URL: {library.Url!.TrimEnd('/')}/R&D %232/Work.", message);
         });
     }
 
@@ -260,14 +279,14 @@ public sealed class NotebookTests : IDisposable
     }
 
     /// <summary>Sets OneDrive's folder for the call, so the test doesn't depend on the machine's.</summary>
-    private void RefusesInOneDrive(string oneDrive, string path)
+    private void RefusesInOneDrive(string oneDrive, string path, string expected = "folder OneDrive syncs")
     {
         const string variable = "OneDriveConsumer";
         var saved = Environment.GetEnvironmentVariable(variable);
         Environment.SetEnvironmentVariable(variable, oneDrive);
         try
         {
-            Assert.Contains("folder OneDrive syncs", Assert.Throws<McpException>(() => _tools.CreateNotebook(path)).Message);
+            Assert.Contains(expected, Assert.Throws<McpException>(() => _tools.CreateNotebook(path)).Message);
             Assert.Empty(_oneNote.Opened);
         }
         finally
