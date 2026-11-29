@@ -458,7 +458,7 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
     [McpServerTool(Name = "onenote_create_notebook", Destructive = false, Idempotent = true)]
     [Description("""
         Create a notebook, or open the one already at the path.
-        status is created, opened, already open, or "created or opened" for a web URL, where OneNote doesn't say. A local notebook that never had a section reopens as created. An opened OneDrive notebook lists no sections until it syncs, within seconds: one that looks empty right away may not be new, so check again with onenote_get_notebook_tree before you rely on it.
+        status is created, opened, already open, or "created or opened" for a web URL, where OneNote doesn't say. A local notebook that never had a section reopens as created. For a web URL, the notebook lists no sections until it syncs, within seconds: one that looks empty right away may not be new, so check again with onenote_get_notebook_tree before adding sections or treating it as new.
         """)]
     public string CreateNotebook(
         [Description("""
