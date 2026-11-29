@@ -87,6 +87,7 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
     /// <returns>The names of what it deleted, or null when the update was refused for a stale time</returns>
     /// <remarks>
     /// - The deletes reuse the read's time: API edits, such as the update, don't move it.
+    /// - A stale-time refusal of a delete gets one retry: every delete still to do hashes again against a new read, which gives the new time.
     /// - A failed delete leaves the update in place, so the error says what was done.
     /// </remarks>
     private List<string>? Apply(string pageId, XElement page, XElement work, XElement? title, List<XElement> outlines, int added, Dictionary<string, string> deletes,
@@ -113,11 +114,32 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
         }
 
         var deleted = new List<string>();
-        foreach (var (id, name) in deletes)
+        var pending = deletes.ToList();
+        HashSet<string>? gone = null;
+        for (var i = 0; i < pending.Count; i++)
         {
+            var (id, name) = pending[i];
             try
             {
-                lastModified = Delete(pageId, id, file, lastModified);
+                if (gone?.Contains(id) == true)
+                {
+                    continue; // deleted in OneNote since the save: not this edit's doing
+                }
+
+                try
+                {
+                    oneNote.DeletePageContent(pageId, id, lastModified);
+                }
+                catch (McpException e) when (gone is null && IsStale(e))
+                {
+                    (lastModified, gone) = Recheck(pageId, file, pending.Skip(i).Select(p => p.Key));
+                    if (gone.Contains(id))
+                    {
+                        continue;
+                    }
+
+                    oneNote.DeletePageContent(pageId, id, lastModified);
+                }
             }
             catch (McpException e)
             {
@@ -131,26 +153,13 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
         return deleted;
     }
 
-    /// <summary>Deletes an outline or image. A stale-time refusal gets one retry, if the object still hashes as saved.</summary>
-    /// <returns>The time to guard the next delete with</returns>
-    private DateTime Delete(string pageId, string id, PageEditFile.Parsed file, DateTime lastModified)
+    /// <summary>Reads the page again and checks that every delete still to do hashes as saved. Refuses one that changed.</summary>
+    /// <returns>The page's new time, and the objects already gone</returns>
+    private (DateTime Time, HashSet<string> Gone) Recheck(string pageId, PageEditFile.Parsed file, IEnumerable<string> ids)
     {
-        try
-        {
-            oneNote.DeletePageContent(pageId, id, lastModified);
-            return lastModified;
-        }
-        catch (McpException e) when (IsStale(e))
-        {
-            var page = XElement.Parse(oneNote.GetPageContent(pageId));
-            var time = PageAppender.LastModified(page);
-            if (Check(id, file, PageEditFile.Objects(page).ToDictionary(o => (string)o.Attribute("objectID")!), null, null, mustExist: false))
-            {
-                oneNote.DeletePageContent(pageId, id, time);
-            }
-
-            return time;
-        }
+        var page = XElement.Parse(oneNote.GetPageContent(pageId));
+        var current = PageEditFile.Objects(page).ToDictionary(o => (string)o.Attribute("objectID")!);
+        return (PageAppender.LastModified(page), [.. ids.Where(id => !Check(id, file, current, null, null, mustExist: false))]);
     }
 
     private static bool IsStale(McpException e) => e.InnerException is { } inner && (uint)inner.HResult == StaleTime;

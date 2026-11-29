@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
@@ -412,6 +413,39 @@ public sealed class PageEditTests : IDisposable
 
         Assert.StartsWith("Part of the edit was applied (changed 0, added 0, renamed no, deleted none). Deleting the outline starting \"Margin note\" failed: Can't change or delete the outline starting \"Changed in OneNote\"", Refusal(path));
         Assert.Single(_oneNote.DeletedContent);
+    }
+
+    /// <summary>The user types in a later outline to delete, which moves the page's time.</summary>
+    [Fact]
+    public void ChecksEveryDeleteLeftBeforeRetryingAStaleOne()
+    {
+        _oneNote.ContentDelete = _ =>
+        {
+            _page = _page.Replace("Margin note", "Typed in OneNote");
+            MoveTheTime();
+            throw Stale();
+        };
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "").Replace("Margin note", ""));
+
+        Assert.StartsWith("Part of the edit was applied (changed 0, added 0, renamed no, deleted none). Deleting the outline starting \"Main text\" failed: Can't change or delete the outline starting \"Typed in OneNote\"", Refusal(path));
+        Assert.Equal(["main"], _oneNote.DeletedContent);
+    }
+
+    [Fact]
+    public void DoesntReportAnOutlineDeletedInOneNote()
+    {
+        _oneNote.ContentDelete = _ =>
+        {
+            _page = Regex.Replace(_page, "<one:Outline objectID=\"note\">.*?</one:Outline>", "", RegexOptions.Singleline);
+            MoveTheTime();
+            throw Stale();
+        };
+        var path = Save();
+        Change(path, t => t.Replace("Margin note", ""));
+
+        Assert.Equal(0, Edit(path).GetProperty("deleted").GetArrayLength());
+        Assert.Equal(["note"], _oneNote.DeletedContent);
     }
 
     [Fact]
