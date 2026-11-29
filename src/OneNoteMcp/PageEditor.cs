@@ -144,7 +144,7 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
             catch (McpException e)
             {
                 var done = $"changed {outlines.Count}, added {added}, renamed {(title is null ? "no" : "yes")}, deleted {(deleted.Count == 0 ? "none" : string.Join("; ", deleted))}";
-                throw new McpException($"Part of the edit was applied ({done}). Deleting {name} failed: {e.Message} Save the page again before another edit.", e);
+                throw new McpException($"Part of the edit was applied ({done}). Didn't delete {name} or anything after it: {e.Message} Save the page again before another edit.", e);
             }
 
             deleted.Add(name);

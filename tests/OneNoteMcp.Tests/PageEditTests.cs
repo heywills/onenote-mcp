@@ -411,7 +411,7 @@ public sealed class PageEditTests : IDisposable
         var path = Save();
         Change(path, t => t.Replace("Margin note", ""));
 
-        Assert.StartsWith("Part of the edit was applied (changed 0, added 0, renamed no, deleted none). Deleting the outline starting \"Margin note\" failed: Can't change or delete the outline starting \"Changed in OneNote\"", Refusal(path));
+        Assert.StartsWith("Part of the edit was applied (changed 0, added 0, renamed no, deleted none). Didn't delete the outline starting \"Margin note\" or anything after it:Can't change or delete the outline starting \"Changed in OneNote\"", Refusal(path));
         Assert.Single(_oneNote.DeletedContent);
     }
 
@@ -428,7 +428,7 @@ public sealed class PageEditTests : IDisposable
         var path = Save();
         Change(path, t => t.Replace("Main text", "").Replace("Margin note", ""));
 
-        Assert.StartsWith("Part of the edit was applied (changed 0, added 0, renamed no, deleted none). Deleting the outline starting \"Main text\" failed: Can't change or delete the outline starting \"Typed in OneNote\"", Refusal(path));
+        Assert.StartsWith("Part of the edit was applied (changed 0, added 0, renamed no, deleted none). Didn't delete the outline starting \"Main text\" or anything after it:Can't change or delete the outline starting \"Typed in OneNote\"", Refusal(path));
         Assert.Equal(["main"], _oneNote.DeletedContent);
     }
 
@@ -542,7 +542,7 @@ public sealed class PageEditTests : IDisposable
         Change(path, t => t.Replace("Main text", "Main text changed").Replace("Margin note", ""));
 
         Assert.Equal(
-            "Part of the edit was applied (changed 1, added 0, renamed no, deleted none). Deleting the outline starting \"Margin note\" failed: Object not found. Save the page again before another edit.",
+            "Part of the edit was applied (changed 1, added 0, renamed no, deleted none). Didn't delete the outline starting \"Margin note\" or anything after it:Object not found. Save the page again before another edit.",
             Refusal(path));
         Assert.Single(_oneNote.Updated);
     }
