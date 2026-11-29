@@ -82,6 +82,7 @@ Ask in plain language. For example:
 ## Limits
 
 - Notebooks must be open in OneNote desktop.
+- Editing pages needs an AI app that can read and write files, such as Claude Code or Cursor. Other apps can read, create, and add to pages.
 - Search finds page text after Windows Search indexes it. New pages match by title only.
 - Markdown drops colors, fonts, and where note containers sit. HTML keeps them.
 - Can't edit note containers with ink, attached files, audio, or video.
