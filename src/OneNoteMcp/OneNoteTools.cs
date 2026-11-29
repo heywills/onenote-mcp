@@ -364,7 +364,7 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
     public string CreatePageFromMarkdown(
         [Description("The section ID")] string sectionId,
         [Description("Page content as Markdown. Required unless inputPath is given.")] string markdown = "",
-        [Description("Page title. Empty to use the Markdown's leading \"# \" heading, which is then left out of the body.")] string title = "",
+        [Description("Page title. Empty to use the Markdown's leading \"# \" heading, which is then left out of the body. A given title leaves that heading in the body.")] string title = "",
         [Description("Absolute path of a Markdown file, such as one onenote_get_page saved, instead of markdown")] string inputPath = "")
     {
         markdown = Input(markdown, inputPath, nameof(markdown));
@@ -458,7 +458,7 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
     [McpServerTool(Name = "onenote_create_notebook", Destructive = false, Idempotent = true)]
     [Description("""
         Create a notebook, or open the one already at the path.
-        status is created, opened, already open, or "created or opened" for a web URL, where OneNote doesn't say. A local notebook that never had a section reopens as created. An opened OneDrive notebook lists its sections once it syncs.
+        status is created, opened, already open, or "created or opened" for a web URL, where OneNote doesn't say. A local notebook that never had a section reopens as created. An opened OneDrive notebook lists no sections until it syncs, within seconds: one that looks empty right away may not be new, so check again with onenote_get_notebook_tree before you rely on it.
         """)]
     public string CreateNotebook(
         [Description("""
