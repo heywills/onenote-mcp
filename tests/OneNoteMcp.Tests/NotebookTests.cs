@@ -161,7 +161,7 @@ public sealed class NotebookTests : IDisposable
         var inner = Path.Combine(_folder, "Shortcut");
         var saved = Environment.GetEnvironmentVariable("OneDriveCommercial");
 
-        // OneDriveCommercial comes first, so the outer folder is found first
+        // OneDriveCommercial is read first, so the outer folder would win if the first match won
         Environment.SetEnvironmentVariable("OneDriveCommercial", _folder);
         try
         {
@@ -221,9 +221,9 @@ public sealed class NotebookTests : IDisposable
 
         Assert.All(libraries, library =>
         {
-            var message = Assert.Throws<McpException>(() => _tools.CreateNotebook(Path.Combine(library.Root!, "R&D #2", "Work"))).Message;
-            Assert.Contains($"Site Assets: {library.Site}/SiteAssets/Work. ", message);
-            Assert.EndsWith($"Or this folder's URL: {library.Url!.TrimEnd('/')}/R&D %232/Work.", message);
+            var message = Assert.Throws<McpException>(() => _tools.CreateNotebook(Path.Combine(library.Root!, "R&D #2", "Work 50%"))).Message;
+            Assert.Contains($"Site Assets: {library.Site}/SiteAssets/Work 50%25. ", message);
+            Assert.EndsWith($"Or this folder's URL: {library.Url!.TrimEnd('/')}/R&D %232/Work 50%25.", message);
         });
     }
 

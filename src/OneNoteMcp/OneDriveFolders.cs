@@ -46,7 +46,7 @@ internal static class OneDriveFolders
     }
 
     /// <summary>Escapes what would end or change a URL path, and leaves spaces as OneDrive stores them.</summary>
-    private static string EscapeSegment(string segment) =>
+    public static string EscapeSegment(string segment) =>
         segment.Replace("%", "%25").Replace("#", "%23").Replace("?", "%3F");
 
     /// <summary>The root's real path, or null when it can't be read, such as a stale entry for a removed drive.</summary>

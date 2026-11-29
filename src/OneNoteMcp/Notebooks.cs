@@ -133,7 +133,7 @@ public sealed partial class Notebooks(IOneNoteClient oneNote)
         var message = $"path is in a folder OneDrive syncs ({synced.Root}). Pass a web URL instead, so OneNote syncs the notebook itself";
         if (synced.SiteUrl is not null)
         {
-            message += $". Team sites keep notebooks in Site Assets: {synced.SiteUrl}/SiteAssets/{name}";
+            message += $". Team sites keep notebooks in Site Assets: {synced.SiteUrl}/SiteAssets/{OneDriveFolders.EscapeSegment(name)}";
             return synced.Url is null ? message + "." : $"{message}. Or this folder's URL: {synced.Url}.";
         }
 
