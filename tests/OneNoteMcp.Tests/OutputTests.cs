@@ -12,9 +12,9 @@ public class OutputTests
 
     private static readonly Dictionary<string, Func<OneNoteTools, string, string>> Calls = new()
     {
-        ["GetPage"] = (tools, path) => tools.GetPage("{page}", path),
-        ["GetPageByLink"] = (tools, path) => tools.GetPageByLink("onenote:https://x.test/S.one#P&section-id={A}&page-id={B}&end", path),
-        ["GetPageRaw"] = (tools, path) => tools.GetPageRaw("{page}", path),
+        [nameof(OneNoteTools.GetPage)] = (tools, path) => tools.GetPage("{page}", path),
+        [nameof(OneNoteTools.GetPageByLink)] = (tools, path) => tools.GetPageByLink("onenote:https://x.test/S.one#P&section-id={A}&page-id={B}&end", path),
+        [nameof(OneNoteTools.GetPageRaw)] = (tools, path) => tools.GetPageRaw("{page}", path),
     };
 
     public static TheoryData<string> Tools => new(Calls.Keys);
