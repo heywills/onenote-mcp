@@ -34,6 +34,13 @@ The HRESULTs OneNote's COM API returns, as `COMException.HResult`.
 - `0x8004200E` from `DeletePageContent` on a paragraph. (probe)
 - The others come from the names in OneNote's API docs.
 
+## Sync errors
+
+OneNote shows these in its window, not through COM.
+
+- `0xE000089E bb8p1`: "can't sync your notes right now". Seen once on a section in a new personal-OneDrive notebook. It stayed stuck through retries, even for pages typed by hand. Microsoft doesn't document it. (probe)
+- `0xE0001474 31x4j`: "the server is busy". Cleared by a second Shift+F9. (probe)
+
 ## Refusals that change nothing
 
 - `0x80042001`, `0x8004200E`, and `0x80042010` leave the page as it was. (test: `RefusesAnUpdateWithAStaleTime` for `0x80042010`; probe for the rest)
