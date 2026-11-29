@@ -406,6 +406,9 @@ public class MarkdownTests
     [InlineData("""<span style='font-family:Aptos'>(</span><a href="file://%3f/Volume%7bGUID%7d/"><span style='font-family:Consolas'>\\?\Volume{GUID}\</span></a><span style='font-family:Aptos'>)</span>""", "(`\\\\?\\Volume{GUID}\\`)")]
     [InlineData("""<a href="onenote://HOST/…"><span style='font-family:Consolas'>onenote:///\\HOST\</span><span style='font-family:Consolas'>…</span></a>""", "`onenote:///\\\\HOST\\…`")]
     [InlineData("""<a href="onenote://host/%E2%80%A6"><span style='font-family:Consolas'>onenote:///\\HOST\…</span></a>""", "`onenote:///\\\\HOST\\…`")]
+    [InlineData("""<a href="onenote://host/%E2%80%A6"><span style='font-family:Consolas'>onenote://host/%E2%80%A6</span></a>""", "`onenote://host/%E2%80%A6`")]
+    [InlineData("""<a href="file://server/100%2520off"><span style='font-family:Consolas'>\\server\100%20off</span></a>""", "`\\\\server\\100%20off`")]
+    [InlineData("""<a href="file://server/100%20off"><span style='font-family:Consolas'>\\server\100%20off</span></a>""", "`\\\\server\\100%20off`")]
     public void DropsLinksOneNoteAddedToCode(string html, string expected) =>
         Assert.Equal($"# P\n\n{expected}", Read($"<one:OE><one:T><![CDATA[{html}]]></one:T></one:OE>"));
 
