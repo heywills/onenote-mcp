@@ -39,7 +39,6 @@ Pages save to Markdown or HTML files, with their images. The AI edits the file, 
    ```json
    { "mcpServers": { "onenote": { "command": "C:/path/to/onenote-mcp/publish/OneNoteMcp.exe" } } }
    ```
-   VS Code uses a `servers` key, with `"type": "stdio"` on the server.
 3. Restart the client and ask: `Use the onenote MCP server to list my notebooks.`
 
 OneNote starts on the first call if it's closed.
@@ -47,10 +46,10 @@ OneNote starts on the first call if it's closed.
 ## Usage
 
 Ask in plain language. For example:
-- `Find my notes about the website launch`
+- `Find the Acme meeting notes where we discussed the Bynder integration`
 - `Fix the typos in my Acme weekly meeting notes`
-- `Save my "Weekly 1:1" page to C:\work\one-on-one.md`
-- `Create a page in Work/Projects from C:\work\plan.md`
+- `Save my "Acme integration decisions" page to C:\work\acme-integration-decisions.md`
+- `Save C:\work\acme-weekly-status.md to the "Meeting" section in "Acme notes"`
 
 ### Tools
 
