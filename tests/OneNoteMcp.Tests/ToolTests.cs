@@ -84,6 +84,8 @@ public sealed class ToolTests : IDisposable
     [Theory]
     [InlineData("#", "markdown")]
     [InlineData("#\n\n   ", "markdown")]
+    [InlineData("<!-- note -->\n\n#", "markdown")]
+    [InlineData("[ref]: https://x.test\n\n#", "markdown")]
     [InlineData("<html><head><title></title></head><body><p> </p></body></html>", "html")]
     public void RefusesAPageWithNoContentOrTitle(string content, string format)
     {

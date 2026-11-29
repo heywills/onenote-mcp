@@ -560,6 +560,12 @@ public class MarkdownTests
         Assert.Equal(("", "Body"), (title, body.Trim()));
     }
 
+    [Theory]
+    [InlineData("# ![](banner.png)\n\nText")]
+    [InlineData("# <img src=\"a.png\">\n\nText")]
+    public void KeepsAHeadingWithNoTextInTheBody(string markdown) =>
+        Assert.Equal((null, markdown), MarkdownToOneNote.SplitTitle(markdown));
+
     [Fact]
     public void EscapesBracketsInLinkText() =>
         Assert.Equal("# P\n\n[a\\]b \\[c](https://x)", Read("<one:OE><one:T><![CDATA[<a href=\"https://x\">a]b [c</a>]]></one:T></one:OE>"));

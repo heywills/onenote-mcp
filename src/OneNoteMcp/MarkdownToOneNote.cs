@@ -34,7 +34,12 @@ internal static class MarkdownToOneNote
             return (null, markdown);
         }
 
-        var title = heading.Inline is { } inline ? PlainText(inline).Trim() : "";
+        // A bare "#" marks an untitled page. A heading of only an image or formatting isn't a title, and stays in the body.
+        var title = heading.Inline is { FirstChild: not null } inline ? PlainText(inline).Trim() : "";
+        if (title.Length == 0 && heading.Inline is { FirstChild: not null })
+        {
+            return (null, markdown);
+        }
 
         // The body is what's before the heading plus what starts on the line after it. The span can stop before a closing "#".
         var lineEnd = markdown.IndexOf('\n', heading.Span.End);

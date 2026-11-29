@@ -35,7 +35,7 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
             throw new McpException($"The file is for page {file.PageId}, not {pageId}");
         }
 
-        var self = PageAppender.ReadPage(oneNote, pageId);
+        PageAppender.ReadPage(oneNote, pageId);
         var page = XElement.Parse(oneNote.GetPageContent(pageId));
         var current = PageEditFile.Objects(page).ToDictionary(e => (string)e.Attribute("objectID")!);
         var kept = file.Regions.Where(r => r.Id is not null).ToDictionary(r => r.Id!);
@@ -77,7 +77,7 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
         var outlines = changes.Select(r => Rebuild(work, r, file.Html, loadImage, current[r.Id!], ref images)).ToList();
         var added = Add(work, page, file, loadImage, ref images);
         var deleted = Apply(pageId, page, work, title, outlines, added, deletes.ToDictionary(id => id, id => Name(current[id])), file, lastTry);
-        return deleted is null ? null : new PageEdit("edited", pageId, file.Title is not null && title is not null ? file.Title : (string?)self.Attribute("name") ?? "", title is not null,
+        return deleted is null ? null : new PageEdit("edited", pageId, file.Title is not null && title is not null ? file.Title : PageMarkdown.Parts(page).Title, title is not null,
             outlines.Count, added, deleted, kept.Count - changes.Count - emptied.Count, images.Embedded, images.Linked);
     }
 

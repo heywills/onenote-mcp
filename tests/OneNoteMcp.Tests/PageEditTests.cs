@@ -192,6 +192,19 @@ public sealed class PageEditTests : IDisposable
         Assert.Equal(("title", "New plan"), (title.Attribute("objectID")!.Value, title.Element(One + "T")!.Value));
     }
 
+    [Fact]
+    public void ReportsNoTitleForAnUntitledPage()
+    {
+        // OneNote names an untitled page after its first line
+        _page = _page.Replace("name=\"Plan\"", "name=\"Main text\"").Replace("<![CDATA[Plan]]>", "<![CDATA[]]>");
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        var result = Edit(path);
+
+        Assert.Equal(("", false), (result.GetProperty("title").GetString(), result.GetProperty("title_changed").GetBoolean()));
+    }
+
     /// <summary>OneNote moves an image paragraph's and outline's times soon after a page is created.</summary>
     [Fact]
     public void EditsAnOutlineWhoseTimesMovedSinceTheSave()

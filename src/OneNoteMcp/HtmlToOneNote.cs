@@ -168,10 +168,10 @@ internal static partial class HtmlToOneNote
         return title is null ? null : Whitespace().Replace(title.TextContent, " ").Trim();
     }
 
-    /// <summary>Whether the document's body shows text, an image, a table, or a rule.</summary>
+    /// <summary>Whether the document's body shows text, an image, a table, a rule, or a checkbox.</summary>
     public static bool HasContent(string html) =>
         new HtmlParser().ParseDocument(html).Body is { } body
-        && (!string.IsNullOrWhiteSpace(body.TextContent.Replace(' ', ' ')) || body.QuerySelector("img, table, hr") is not null);
+        && (!string.IsNullOrWhiteSpace(body.TextContent) || body.QuerySelector("img, table, hr, input") is not null);
 
     private static bool IsInline(INode n) => n is IText || (n is IElement e && Inline.Contains(e.LocalName));
 

@@ -390,14 +390,15 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
             }
         }
 
-        // Checked after the title comes off, so "#" alone is refused too
-        var empty = html ? !HtmlToOneNote.HasContent(body) : string.IsNullOrWhiteSpace(body);
+        // Checked after the title comes off, so "#" alone is refused too. As HTML, so a lone comment counts as empty.
+        var bodyHtml = html ? body : MarkdownToOneNote.ToHtml(body);
+        var empty = !HtmlToOneNote.HasContent(bodyHtml);
         if (empty && string.IsNullOrWhiteSpace(title))
         {
             throw new McpException("No content or title: pass content, a file with content, or a title");
         }
 
-        return CreatePageFromHtml(sectionId, title, empty ? "" : html ? body : MarkdownToOneNote.ToHtml(body), ImageFolder(inputPath), fromMarkdown: !html);
+        return CreatePageFromHtml(sectionId, title, empty ? "" : bodyHtml, ImageFolder(inputPath), fromMarkdown: !html);
     }
 
     [McpServerTool(Name = "onenote_append_to_page", Destructive = false, Idempotent = false)]
