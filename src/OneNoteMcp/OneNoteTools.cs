@@ -375,31 +375,29 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description(InputFormatDescription)] string format = "")
     {
         var body = Input(content, inputPath, nameof(content));
-        if (string.IsNullOrWhiteSpace(body))
+        // A title-only page needs no format, but one given is still checked
+        var html = (!string.IsNullOrWhiteSpace(body) || !string.IsNullOrWhiteSpace(format)) && IsHtml(format, inputPath, nameof(inputPath));
+        if (string.IsNullOrWhiteSpace(title))
         {
-            // A title-only page needs no format
-            return string.IsNullOrWhiteSpace(title)
-                ? throw new McpException("No content or title: pass content, a file with content, or a title")
-                : CreatePageFromHtml(sectionId, title, "", ImageFolder(inputPath));
-        }
-
-        if (IsHtml(format, inputPath, nameof(inputPath)))
-        {
-            if (string.IsNullOrWhiteSpace(title))
+            if (html)
             {
                 title = HtmlToOneNote.Title(body) ?? "";
             }
-
-            return CreatePageFromHtml(sectionId, title, body, ImageFolder(inputPath));
+            else
+            {
+                (var heading, body) = MarkdownToOneNote.SplitTitle(body);
+                title = heading ?? "";
+            }
         }
 
-        if (string.IsNullOrWhiteSpace(title))
+        // Checked after the title comes off, so "#" alone is refused too
+        var empty = html ? !HtmlToOneNote.HasContent(body) : string.IsNullOrWhiteSpace(body);
+        if (empty && string.IsNullOrWhiteSpace(title))
         {
-            (var heading, body) = MarkdownToOneNote.SplitTitle(body);
-            title = heading ?? "";
+            throw new McpException("No content or title: pass content, a file with content, or a title");
         }
 
-        return CreatePageFromHtml(sectionId, title, MarkdownToOneNote.ToHtml(body), ImageFolder(inputPath), fromMarkdown: true);
+        return CreatePageFromHtml(sectionId, title, empty ? "" : html ? body : MarkdownToOneNote.ToHtml(body), ImageFolder(inputPath), fromMarkdown: !html);
     }
 
     [McpServerTool(Name = "onenote_append_to_page", Destructive = false, Idempotent = false)]

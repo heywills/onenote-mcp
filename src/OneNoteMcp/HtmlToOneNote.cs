@@ -159,8 +159,19 @@ internal static partial class HtmlToOneNote
     }
 
     /// <summary>The document's <c>&lt;title&gt;</c>, or null when it has none. Empty for an empty one, an untitled page.</summary>
-    public static string? Title(string html) =>
-        new HtmlParser().ParseDocument(html) is var document && document.QuerySelector("title") is null ? null : (document.Title ?? "").Trim();
+    /// <remarks>
+    /// - Only the head's: an SVG icon's <c>&lt;title&gt;</c> in the body isn't the page's.
+    /// </remarks>
+    public static string? Title(string html)
+    {
+        var title = new HtmlParser().ParseDocument(html).Head?.QuerySelector("title");
+        return title is null ? null : Whitespace().Replace(title.TextContent, " ").Trim();
+    }
+
+    /// <summary>Whether the document's body shows text, an image, a table, or a rule.</summary>
+    public static bool HasContent(string html) =>
+        new HtmlParser().ParseDocument(html).Body is { } body
+        && (!string.IsNullOrWhiteSpace(body.TextContent.Replace(' ', ' ')) || body.QuerySelector("img, table, hr") is not null);
 
     private static bool IsInline(INode n) => n is IText || (n is IElement e && Inline.Contains(e.LocalName));
 

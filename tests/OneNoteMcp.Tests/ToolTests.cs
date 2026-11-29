@@ -74,11 +74,28 @@ public sealed class ToolTests : IDisposable
         _oneNote.PageContent = Only("new", FakeOneNote.Page());
         Directory.CreateDirectory(_folder);
         var path = Path.Combine(_folder, name);
-        File.WriteAllText(path, "# x\n\n<html><head><title>T</title></head><body><p>y</p></body></html>");
+        File.WriteAllText(path, "<title>T</title>\n\n# x");
 
         Assert.Contains($"\"title\": \"{(html ? "T" : "x")}\"", _tools.CreatePage("section", inputPath: path, format: format));
         // HTML keeps "# x" as text; Markdown makes it the title
         Assert.Equal(html, Assert.Single(_oneNote.Updated).Contains("# x"));
+    }
+
+    [Theory]
+    [InlineData("#", "markdown")]
+    [InlineData("#\n\n   ", "markdown")]
+    [InlineData("<html><head><title></title></head><body><p> </p></body></html>", "html")]
+    public void RefusesAPageWithNoContentOrTitle(string content, string format)
+    {
+        Assert.Equal("No content or title: pass content, a file with content, or a title", Assert.Throws<McpException>(() => _tools.CreatePage("section", content, format: format)).Message);
+        Assert.Empty(_oneNote.Updated);
+    }
+
+    [Fact]
+    public void ChecksTheFormatOfATitleOnlyPage()
+    {
+        Assert.Contains("format must be markdown or html", Assert.Throws<McpException>(() => _tools.CreatePage("section", title: "X", format: "xml")).Message);
+        Assert.Empty(_oneNote.Updated);
     }
 
     [Theory]
