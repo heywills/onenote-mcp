@@ -161,7 +161,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
         var expected = markdown.Replace("3. Starts at three\n4. Four", "1. Starts at three\n2. Four").Replace("- ![screenshot]", "- [screenshot]")
             .Replace(@"(\\\\fileserver\\share\\spec.docx)", "(file://fileserver/share/spec.docx)")
             .Replace("\treturn 1", "        return 1"); // OneNote stores a tab in code as 8 spaces
-        WithPage(markdown, pageId => Assert.Equal(expected, _tools.GetPage(pageId, inline: true)));
+        WithPage(markdown, pageId => Assert.Equal(expected, _tools.GetPage(pageId, inline: true, format: "markdown")));
     }
 
     // What OneNote shows, not what the reader prints: each list restarts at 1, in Arabic numerals.
@@ -175,7 +175,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
     public void OpensPageByLink() =>
         WithPage("# Live link test (deleting now)\n\nBody", pageId =>
         {
-            Assert.StartsWith($"page_id: `{pageId}`", _tools.GetPageByLink(_client.GetHyperlink(pageId), inline: true));
+            Assert.StartsWith($"page_id: `{pageId}`", _tools.GetPageByLink(_client.GetHyperlink(pageId), inline: true, format: "markdown"));
             Assert.StartsWith($"<!DOCTYPE html>\n<!-- page_id: {pageId} -->\n<html>", _tools.GetPageByLink(_client.GetHyperlink(pageId), inline: true, format: "html"));
         });
 
@@ -191,7 +191,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
                 var saved = JsonDocument.Parse(_tools.GetPage(pageId, page)).RootElement;
                 Assert.Equal(page, saved.GetProperty("path").GetString());
                 Assert.Equal(pageId, saved.GetProperty("page_id").GetString());
-                Assert.Equal(_tools.GetPage(pageId, inline: true), File.ReadAllText(page));
+                Assert.Equal(_tools.GetPage(pageId, inline: true, format: "markdown"), File.ReadAllText(page));
 
                 var byLink = Path.Combine(folder, "by-link.md");
                 _tools.GetPageByLink(_client.GetHyperlink(pageId), byLink);
@@ -220,7 +220,12 @@ public class LiveTests : IClassFixture<LiveNotebook>
     [LiveFact]
     public void CreatesATitleOnlyPageFromMarkdown() =>
         WithCreated(_tools.CreatePage(SectionId(), title: "Live title-only test (deleting now)"), pageId =>
-            Assert.Equal("# Live title-only test (deleting now)", _tools.GetPage(pageId, inline: true)));
+            Assert.Equal("# Live title-only test (deleting now)", _tools.GetPage(pageId, inline: true, format: "markdown")));
+
+    [LiveFact]
+    public void CreatesAnUntitledPage() =>
+        WithCreated(_tools.CreatePage(SectionId(), "Live untitled test (deleting now)", format: "markdown"), pageId =>
+            Assert.Equal("# Live untitled test (deleting now)", _tools.GetPage(pageId, inline: true, format: "markdown")));
 
     /// <summary>A page moves to another section and back, with a new ID in each, and keeps its content.</summary>
     [LiveFact]
@@ -231,14 +236,14 @@ public class LiveTests : IClassFixture<LiveNotebook>
         try
         {
             const string markdown = "# Live move test (deleting now)\n\nBody";
-            pageId = JsonDocument.Parse(_tools.CreatePage(sectionId, markdown)).RootElement.GetProperty("page_id").GetString()!;
+            pageId = JsonDocument.Parse(_tools.CreatePage(sectionId, markdown, format: "markdown")).RootElement.GetProperty("page_id").GetString()!;
             var first = pageId;
 
             pageId = JsonDocument.Parse(_tools.MovePage(pageId, tempSection)).RootElement.GetProperty("page_id").GetString()!;
             Assert.NotEqual(first, pageId);
             Assert.Contains(pageId, _tools.ListPages(tempSection));
             Assert.DoesNotContain(first, _tools.ListPages(sectionId));
-            Assert.Equal(markdown, _tools.GetPage(pageId, inline: true));
+            Assert.Equal(markdown, _tools.GetPage(pageId, inline: true, format: "markdown"));
 
             pageId = JsonDocument.Parse(_tools.MovePage(pageId, sectionId)).RootElement.GetProperty("page_id").GetString()!;
             Assert.Contains(pageId, _tools.ListPages(sectionId));
@@ -278,13 +283,13 @@ public class LiveTests : IClassFixture<LiveNotebook>
     public void AppendsToTheBottomOutline()
     {
         const string markdown = "Intro\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- item\n  - nested";
-        WithCreated(_tools.CreatePage(SectionId(), markdown, "Live append test (deleting now)"), pageId =>
+        WithCreated(_tools.CreatePage(SectionId(), markdown, "Live append test (deleting now)", format: "markdown"), pageId =>
         {
-            var before = _tools.GetPage(pageId, inline: true);
-            var result = JsonDocument.Parse(_tools.AppendToPage(pageId, "## Added\n\n- [ ] New task")).RootElement;
+            var before = _tools.GetPage(pageId, inline: true, format: "markdown");
+            var result = JsonDocument.Parse(_tools.AppendToPage(pageId, "## Added\n\n- [ ] New task", format: "markdown")).RootElement;
 
             Assert.Equal("end of the bottom outline", result.GetProperty("placed").GetString());
-            Assert.Equal($"{before}\n\n## Added\n\n- [ ] New task", _tools.GetPage(pageId, inline: true));
+            Assert.Equal($"{before}\n\n## Added\n\n- [ ] New task", _tools.GetPage(pageId, inline: true, format: "markdown"));
             Assert.Single(XElement.Parse(_client.GetPageContent(pageId)).Elements(XName.Get("Outline", Hierarchy.One.NamespaceName)));
         });
     }
@@ -294,7 +299,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
     public void RefusesAnUpdateWithAStaleTime()
     {
         // Tried twice: a background change, such as sync, between the read and the updates refuses both
-        WithCreated(_tools.CreatePage(SectionId(), "Main text", "Live stale time test (deleting now)"), pageId =>
+        WithCreated(_tools.CreatePage(SectionId(), "Main text", "Live stale time test (deleting now)", format: "markdown"), pageId =>
             Assert.True(RefusesOnlyTheStaleTime(pageId) || RefusesOnlyTheStaleTime(pageId)));
 
         bool RefusesOnlyTheStaleTime(string pageId)
@@ -337,7 +342,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
             var outlines = XElement.Parse(_client.GetPageContent(pageId)).Elements(one + "Outline").ToList();
             Assert.Equal(2, outlines.Count);
             Assert.Equal(before[0].Attribute("objectID")!.Value, outlines[0].Attribute("objectID")!.Value);
-            Assert.Equal("# Live edit test renamed (deleting now)\n\nMain text\n\n- item\n- added\n\nNew bit", _tools.GetPage(pageId, inline: true));
+            Assert.Equal("# Live edit test renamed (deleting now)\n\nMain text\n\n- item\n- added\n\nNew bit", _tools.GetPage(pageId, inline: true, format: "markdown"));
         });
     }
 
@@ -362,7 +367,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
                 var result = JsonDocument.Parse(_tools.EditPage(pageId, path)).RootElement;
 
                 Assert.Equal((1, 1), (result.GetProperty("changed").GetInt32(), result.GetProperty("images").GetInt32()));
-                Assert.Equal("# Live edit image test (deleting now)\n\nBefore\n\n[Image 1]\n\nAfter changed", _tools.GetPage(pageId, inline: true).Split("\n\n---\n")[0]);
+                Assert.Equal("# Live edit image test (deleting now)\n\nBefore\n\n[Image 1]\n\nAfter changed", _tools.GetPage(pageId, inline: true, format: "markdown").Split("\n\n---\n")[0]);
             });
         }
         finally
@@ -385,7 +390,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
             File.WriteAllText(path, File.ReadAllText(path).Replace("Main text", "Main text changed"));
 
             Assert.Contains("changed in OneNote since the file was saved", Assert.Throws<McpException>(() => _tools.EditPage(pageId, path)).Message);
-            Assert.Contains("Changed in OneNote", _tools.GetPage(pageId, inline: true));
+            Assert.Contains("Changed in OneNote", _tools.GetPage(pageId, inline: true, format: "markdown"));
         });
     }
 
@@ -395,7 +400,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
         var folder = Path.Combine(Path.GetTempPath(), $"onenote-edit-{Guid.NewGuid():N}");
         try
         {
-            WithCreated(_tools.CreatePage(SectionId(), "Main text\n\n- item", title), pageId =>
+            WithCreated(_tools.CreatePage(SectionId(), "Main text\n\n- item", title, format: "markdown"), pageId =>
             {
                 var one = Hierarchy.One;
                 var page = XElement.Parse(_client.GetPageContent(pageId));
@@ -425,7 +430,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
         File.WriteAllText(file, "attached");
         try
         {
-            WithCreated(_tools.CreatePage(SectionId(), "Main text", "Live append file test (deleting now)"), pageId =>
+            WithCreated(_tools.CreatePage(SectionId(), "Main text", "Live append file test (deleting now)", format: "markdown"), pageId =>
             {
                 var one = Hierarchy.One;
                 var page = XElement.Parse(_client.GetPageContent(pageId));
@@ -434,7 +439,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
                     new XElement(one + "InsertedFile", new XAttribute("pathSource", file), new XAttribute("preferredName", "a.txt"))));
                 _client.UpdatePageContent(new XElement(one + "Page", page.Attribute("ID"), outline).ToString());
 
-                var result = JsonDocument.Parse(_tools.AppendToPage(pageId, "Added")).RootElement;
+                var result = JsonDocument.Parse(_tools.AppendToPage(pageId, "Added", format: "markdown")).RootElement;
 
                 Assert.Equal("new outline at the bottom", result.GetProperty("placed").GetString());
                 var outlines = XElement.Parse(_client.GetPageContent(pageId)).Elements(one + "Outline").ToList();
@@ -457,7 +462,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
     [LiveFact]
     public void RoundTripsTaskItemsThroughOneNote() =>
         WithPage($"# Live tag test (deleting now)\n\n{TagTests.TaskMarkdown}", pageId =>
-            Assert.Equal($"# Live tag test (deleting now)\n\n{TagTests.TaskMarkdown}", _tools.GetPage(pageId, inline: true)));
+            Assert.Equal($"# Live tag test (deleting now)\n\n{TagTests.TaskMarkdown}", _tools.GetPage(pageId, inline: true, format: "markdown")));
 
     // Windows Search hasn't indexed a new page, so only title search finds it
     [LiveFact]
@@ -490,12 +495,12 @@ public class LiveTests : IClassFixture<LiveNotebook>
                 var markdown = Path.Combine(folder, "page.md");
                 _tools.GetPage(pageId, markdown);
                 WithCreated(_tools.CreatePage(SectionId(), inputPath: markdown), copyId =>
-                    Assert.Equal(_tools.GetPage(pageId, inline: true), _tools.GetPage(copyId, inline: true)));
+                    Assert.Equal(_tools.GetPage(pageId, inline: true, format: "markdown"), _tools.GetPage(copyId, inline: true, format: "markdown")));
 
                 var html = Path.Combine(folder, "page.html");
                 File.WriteAllText(html, "<p><b>Bold</b> from a file</p>");
                 WithCreated(_tools.CreatePage(SectionId(), title: "Live HTML input test (deleting now)", inputPath: html), copyId =>
-                    Assert.Contains("**Bold** from a file", _tools.GetPage(copyId, inline: true)));
+                    Assert.Contains("**Bold** from a file", _tools.GetPage(copyId, inline: true, format: "markdown")));
             }
             finally
             {
@@ -513,9 +518,9 @@ public class LiveTests : IClassFixture<LiveNotebook>
         WithPage("# Live link target Q&A #1 50% (deleting now)\n\nTarget", targetId =>
             WithPage($"# Live link source (deleting now)\n\n[Target](<{_client.GetHyperlink(targetId)}>)", sourceId =>
             {
-                var line = _tools.GetPage(sourceId, inline: true).Split('\n').Single(l => l.StartsWith("[Target]("));
+                var line = _tools.GetPage(sourceId, inline: true, format: "markdown").Split('\n').Single(l => l.StartsWith("[Target]("));
                 var link = line["[Target](<".Length..^2];
-                Assert.StartsWith($"page_id: `{targetId}`", _tools.GetPageByLink(link, inline: true));
+                Assert.StartsWith($"page_id: `{targetId}`", _tools.GetPageByLink(link, inline: true, format: "markdown"));
             }));
 
     /// <remarks>
@@ -529,7 +534,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
 
         var token = Guid.NewGuid().ToString("N");
         var title = $"Live delete test {token} (in Deleted Pages)";
-        var pageId = JsonDocument.Parse(_tools.CreatePage(sectionId, $"# {title}\n\nx"))
+        var pageId = JsonDocument.Parse(_tools.CreatePage(sectionId, $"# {title}\n\nx", format: "markdown"))
             .RootElement.GetProperty("page_id").GetString()!;
         try
         {
@@ -573,7 +578,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
             // The same name in a nested group, to clash in the Recycle Bin
             var nestedId = JsonDocument.Parse(_tools.CreateSectionGroup(groupId, "Nested")).RootElement.GetProperty("section_group_id").GetString()!;
             _tools.CreateSection(nestedId, section);
-            _tools.CreatePage(sectionId, "# Kept page\n\nx");
+            _tools.CreatePage(sectionId, "# Kept page\n\nx", format: "markdown");
 
             Assert.Contains("moved to the Recycle Bin", _tools.DeleteSection(sectionId));
             Assert.Contains("already in the Recycle Bin", Assert.Throws<McpException>(() => _tools.DeleteSection(sectionId)).Message);
@@ -644,7 +649,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
     [LiveFact]
     public void ReportsOneNoteErrors()
     {
-        var e = Assert.Throws<McpException>(() => _tools.GetPage("{bogus}", inline: true));
+        var e = Assert.Throws<McpException>(() => _tools.GetPage("{bogus}", inline: true, format: "markdown"));
         Assert.Contains("Page not found (0x80042005)", e.Message);
     }
 
@@ -652,7 +657,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
     public void ReturnsImages() =>
         WithImagePage(link =>
         {
-            var pageId = _tools.GetPageByLink(link, inline: true).Split('`')[1];
+            var pageId = _tools.GetPageByLink(link, inline: true, format: "markdown").Split('`')[1];
             var image = _tools.GetPageImages(pageId, maxImages: 1, maxSizeKb: 64).OfType<ImageContentBlock>().First();
             Assert.StartsWith("image/", image.MimeType);
             Assert.InRange(image.DecodedData.Length, 1, 64 * 1024);
@@ -682,7 +687,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
             WithCreated(created, copyId =>
             {
                 Assert.Equal(saved.GetProperty("images").GetInt32(), JsonDocument.Parse(created).RootElement.GetProperty("images").GetInt32());
-                Assert.Equal(Body(_tools.GetPage(saved.GetProperty("page_id").GetString()!, inline: true)), Body(_tools.GetPage(copyId, inline: true)));
+                Assert.Equal(Body(_tools.GetPage(saved.GetProperty("page_id").GetString()!, inline: true, format: "markdown")), Body(_tools.GetPage(copyId, inline: true, format: "markdown")));
             });
         }
         finally
@@ -778,7 +783,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
             }
         });
 
-    private void WithPage(string markdown, Action<string> test) => WithCreated(_tools.CreatePage(SectionId(), markdown), test);
+    private void WithPage(string markdown, Action<string> test) => WithCreated(_tools.CreatePage(SectionId(), markdown, format: "markdown"), test);
 
     /// <param name="created">A create tool's result</param>
     private void WithCreated(string created, Action<string> test)

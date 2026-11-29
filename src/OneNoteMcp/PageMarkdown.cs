@@ -61,8 +61,9 @@ internal static partial class PageMarkdown
             g => g.Key,
             g => (Name: (string?)g.First().Attribute("name") ?? "", Italic: (string?)g.First().Attribute("italic") == "true"));
 
-        // Without a Title element, OneNote names the page after its first line, so that line repeats the name.
-        var repeatedTitle = root.Element(One + "Title") is null
+        // Without a title, OneNote names the page after its first line, so that line repeats the name
+        var titleText = root.Element(One + "Title")?.Descendants(One + "T").Select(t => t.Value);
+        var repeatedTitle = titleText is null || string.IsNullOrWhiteSpace(CleanText(string.Concat(titleText)))
             ? root.Elements(One + "Outline").FirstOrDefault()?.Element(One + "OEChildren")?.Element(One + "OE")
             : null;
         if (repeatedTitle is not null && CleanText(string.Concat(repeatedTitle.Elements(One + "T").Select(t => t.Value))).Trim() != title.Trim())
