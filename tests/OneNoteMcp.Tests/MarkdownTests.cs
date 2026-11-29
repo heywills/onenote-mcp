@@ -400,6 +400,32 @@ public class MarkdownTests
         Assert.Equal("# P\n\n[`a*b_`](http://x.com/)", Read("<one:OE><one:T><![CDATA[<a href=\"http://x.com/\" style='font-family:Consolas'>a*b_</a>]]></one:T></one:OE>"));
     }
 
+    /// <summary>The links OneNote added on write, as it stored them.</summary>
+    [Theory]
+    [InlineData("""<span style='font-family:Aptos'>a </span><a href="file://server/my"><span style='font-family:Consolas'>\\server\my</span></a><span style='font-family:Consolas'>&nbsp;</span><span style='font-family:Consolas'>share</span><span style='font-family:Aptos'> b</span>""", "a `\\\\server\\my share` b")]
+    [InlineData("""<span style='font-family:Aptos'>(</span><a href="file://%3f/Volume%7bGUID%7d/"><span style='font-family:Consolas'>\\?\Volume{GUID}\</span></a><span style='font-family:Aptos'>)</span>""", "(`\\\\?\\Volume{GUID}\\`)")]
+    [InlineData("""<a href="onenote://HOST/…"><span style='font-family:Consolas'>onenote:///\\HOST\</span><span style='font-family:Consolas'>…</span></a>""", "`onenote:///\\\\HOST\\…`")]
+    [InlineData("""<a href="onenote://host/%E2%80%A6"><span style='font-family:Consolas'>onenote:///\\HOST\…</span></a>""", "`onenote:///\\\\HOST\\…`")]
+    public void DropsLinksOneNoteAddedToCode(string html, string expected) =>
+        Assert.Equal($"# P\n\n{expected}", Read($"<one:OE><one:T><![CDATA[{html}]]></one:T></one:OE>"));
+
+    [Fact]
+    public void DropsLinksOneNoteAddedToACodeParagraph() =>
+        Assert.Equal("# P\n\n`\\\\server\\my share`", Read(
+            """<one:OE><one:T><![CDATA[<span style='font-family:Consolas'><a href="file://server/my">\\server\my</a> share</span>]]></one:T></one:OE>"""));
+
+    [Fact]
+    public void KeepsOtherLinksAroundCode()
+    {
+        // The target doesn't spell the text
+        Assert.Equal("# P\n\n[`config.yaml`](https://x.test/repo/config.yaml)", Read(
+            """<one:OE><one:T><![CDATA[<a href="https://x.test/repo/config.yaml"><span style='font-family:Consolas'>config.yaml</span></a>]]></one:T></one:OE>"""));
+
+        // Not code font
+        Assert.Equal("# P\n\n[\\\\\\\\server\\\\my](file://server/my) share", Read(
+            """<one:OE><one:T><![CDATA[<a href="file://server/my">\\server\my</a> share]]></one:T></one:OE>"""));
+    }
+
     [Fact]
     public void InlineCodeWithANewlineStaysOneLine()
     {
