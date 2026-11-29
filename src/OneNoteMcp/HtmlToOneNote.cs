@@ -158,9 +158,9 @@ internal static partial class HtmlToOneNote
         }
     }
 
-    /// <summary>The document's <c>&lt;title&gt;</c>, or null when it has none.</summary>
+    /// <summary>The document's <c>&lt;title&gt;</c>, or null when it has none. Empty for an empty one, an untitled page.</summary>
     public static string? Title(string html) =>
-        new HtmlParser().ParseDocument(html).Title?.Trim() is { Length: > 0 } title ? title : null;
+        new HtmlParser().ParseDocument(html) is var document && document.QuerySelector("title") is null ? null : (document.Title ?? "").Trim();
 
     private static bool IsInline(INode n) => n is IText || (n is IElement e && Inline.Contains(e.LocalName));
 

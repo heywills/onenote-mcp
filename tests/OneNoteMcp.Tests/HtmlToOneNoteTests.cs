@@ -306,6 +306,7 @@ public class HtmlToOneNoteTests
     {
         Assert.Equal("My page", HtmlToOneNote.Title("<html><head><title> My page </title></head><body></body></html>"));
         Assert.Null(HtmlToOneNote.Title("<p>No title</p>"));
+        Assert.Equal("", HtmlToOneNote.Title("<html><head><title> </title></head><body></body></html>"));
     }
 
     [Fact]

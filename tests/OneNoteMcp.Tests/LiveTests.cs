@@ -242,6 +242,13 @@ public class LiveTests : IClassFixture<LiveNotebook>
                 File.WriteAllText(edit, "# Live titled test" + File.ReadAllText(edit)[1..]);
                 _tools.EditPage(pageId, edit);
                 Assert.Equal("# Live titled test\n\nLive untitled test (deleting now)", _tools.GetPage(pageId, inline: true, format: "markdown"));
+
+                // An empty <title> removes it again
+                var html = Path.Combine(folder, "edit.html");
+                _tools.GetPage(pageId, html, edit: true);
+                File.WriteAllText(html, File.ReadAllText(html).Replace("<title>Live titled test</title>", "<title></title>"));
+                _tools.EditPage(pageId, html);
+                Assert.Equal(untitled, _tools.GetPage(pageId, inline: true, format: "markdown"));
             }
             finally
             {
