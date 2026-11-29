@@ -22,11 +22,11 @@ internal static class PageHtml
     public static (string Html, IReadOnlyList<ImageRef> Images) Convert(string xml, Func<ImageRef, string>? imageHtml = null)
     {
         var root = XElement.Parse(xml);
-        var (title, styles, repeatedTitle) = PageMarkdown.Parts(root);
-        var writer = new Writer(styles, repeatedTitle, imageHtml ?? (img => ImageTag(img, null)), PageTags.Definitions(root));
+        var (title, styles) = PageMarkdown.Parts(root);
+        var writer = new Writer(styles, imageHtml ?? (img => ImageTag(img, null)), PageTags.Definitions(root));
         var outlines = root.Descendants(One + "Outline").ToList();
         // A single outline flows as the page. Several with content keep their places, so a note stays beside its text.
-        var placed = outlines.Count(o => HasContent(o, repeatedTitle)) > 1;
+        var placed = outlines.Count(HasContent) > 1;
         foreach (var outline in outlines)
         {
             Place(writer, outline, placed, () =>
@@ -98,10 +98,9 @@ internal static class PageHtml
     }
 
     /// <summary>Whether an outline holds text, a tag, an image, a table, or a file. A click on the canvas can leave an empty one behind.</summary>
-    /// <param name="repeatedTitle">The first line when it only repeats the title, which the writer skips</param>
-    internal static bool HasContent(XElement outline, XElement? repeatedTitle) =>
+    internal static bool HasContent(XElement outline) =>
         outline.Descendants().Any(e => e.Name.LocalName is "Image" or "Table" or "InsertedFile" or "MediaFile" or "Tag")
-        || outline.Descendants(One + "T").Any(t => t.Parent != repeatedTitle && !string.IsNullOrWhiteSpace(PageMarkdown.CleanText(t.Value)));
+        || outline.Descendants(One + "T").Any(t => !string.IsNullOrWhiteSpace(PageMarkdown.CleanText(t.Value)));
 
     /// <summary>The ID the image tools fetch an image by, or null when OneNote gave none.</summary>
     internal static string? CallbackId(XElement img) =>
@@ -142,7 +141,7 @@ internal static class PageHtml
 
     /// <param name="tagDefinitions">The page's tags by index</param>
     private sealed class Writer(
-        Dictionary<string, (string Name, bool Italic)> styles, XElement? repeatedTitle, Func<ImageRef, string> imageHtml, Dictionary<string, Tag> tagDefinitions)
+        Dictionary<string, (string Name, bool Italic)> styles, Func<ImageRef, string> imageHtml, Dictionary<string, Tag> tagDefinitions)
     {
         /// <summary>The OE's tags as a checkbox or label, before its text.</summary>
         private string TagHtml(XElement oe) => PageTags.Html(PageTags.Of(oe, tagDefinitions));
@@ -172,8 +171,7 @@ internal static class PageHtml
 
         /// <summary>The element a run of OEs shares: <c>ul</c>, <c>ol</c>, <c>blockquote</c>, or <c>pre</c>. Null for a plain paragraph or heading.</summary>
         private string? Kind(XElement oe) =>
-            oe == repeatedTitle ? null
-            : oe.Element(One + "List") is { } list ? (list.Element(One + "Number") is null ? "ul" : "ol")
+            oe.Element(One + "List") is { } list ? (list.Element(One + "Number") is null ? "ul" : "ol")
             : StyleName(oe) switch
             {
                 "blockquote" => "blockquote",
@@ -233,7 +231,7 @@ internal static class PageHtml
         /// <summary>A paragraph or heading, then its image, table, or file, then its indented children.</summary>
         private void Paragraph(XElement oe)
         {
-            if (oe != repeatedTitle && oe.Element(One + "T") is not null)
+            if (oe.Element(One + "T") is not null)
             {
                 var tag = StyleName(oe) is { Length: 2 } name && name[0] == 'h' && char.IsDigit(name[1]) ? name : "p";
                 // A browser shows an empty <p> with no height
@@ -241,8 +239,7 @@ internal static class PageHtml
                 _html.Append($"<{tag}{Style(oe)}>{TagHtml(oe)}{text}</{tag}>\n");
             }
 
-            // The repeated title's children aren't indented under anything shown
-            Content(oe, indent: oe != repeatedTitle);
+            Content(oe, indent: true);
         }
 
         private static string Text(XElement oe) => SafeHtml.Inline(string.Concat(oe.Elements(One + "T").Select(t => t.Value)));

@@ -49,7 +49,7 @@ internal static partial class PageEditFile
 
         var objects = Objects(root).ToList();
         // As PageHtml places them: only when several outlines have content
-        var placed = html && root.Elements(One + "Outline").Count(o => PageHtml.HasContent(o, null)) > 1;
+        var placed = html && root.Elements(One + "Outline").Count(o => PageHtml.HasContent(o)) > 1;
         var body = new StringBuilder();
         foreach (var e in objects)
         {
@@ -74,18 +74,17 @@ internal static partial class PageEditFile
 
     /// <summary>One outline or image as Markdown or HTML, converted on a page of its own.</summary>
     /// <remarks>
-    /// - The empty Title keeps the converters from dropping a first line that repeats the page name.
+    /// - The page has no title, so Markdown starts with a bare <c>#</c> to cut.
     /// - In HTML, a placed outline keeps its <c>div class="outline"</c>, so it reads back to the same place.
     /// </remarks>
     private static string Body(XElement root, XElement e, bool html, bool placed, Func<ImageRef, string> markup)
     {
-        const string name = "onenote-edit-outline";
-        var page = new XElement(root.Name, new XAttribute("name", name),
-            root.Elements(One + "TagDef"), root.Elements(One + "QuickStyleDef"), new XElement(One + "Title"), new XElement(e)).ToString();
+        var page = new XElement(root.Name,
+            root.Elements(One + "TagDef"), root.Elements(One + "QuickStyleDef"), new XElement(e)).ToString();
         if (!html)
         {
             var markdown = PageMarkdown.Convert(page, markup).Markdown;
-            var titleLine = PageMarkdown.TitleLine(name);
+            var titleLine = PageMarkdown.TitleLine("");
             return markdown.StartsWith(titleLine, StringComparison.Ordinal) ? markdown[titleLine.Length..] : markdown;
         }
 

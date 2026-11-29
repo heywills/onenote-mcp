@@ -70,7 +70,7 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
         // A delete is on purpose, so an image that can't be read now doesn't block it.
         var emptied = kept.Values.Where(r => r.Body.Length == 0 && r.Text != PageEditFile.TextHash("")).ToList();
         var deletes = emptied.Select(r => r.Id!).Where(id => Check(id, file, current, null, null, mustExist: false)).ToList();
-        var title = NewTitle(file, page, self);
+        var title = NewTitle(file, page);
 
         var work = new XElement(page);
         var images = (Embedded: 0, Linked: 0);
@@ -184,14 +184,14 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
     }
 
     /// <summary>The page's Title with the file's title, or null when it didn't change.</summary>
-    private static XElement? NewTitle(PageEditFile.Parsed file, XElement page, XElement self)
+    private static XElement? NewTitle(PageEditFile.Parsed file, XElement page)
     {
         if (file.Title is null || PageEditFile.Hash(file.Title) == file.TitleHash)
         {
             return null;
         }
 
-        if (PageEditFile.TitleHash((string?)self.Attribute("name") ?? "", file.Html) != file.TitleHash)
+        if (PageEditFile.TitleHash(PageMarkdown.Parts(page).Title, file.Html) != file.TitleHash)
         {
             throw new McpException("The title changed in OneNote since the file was saved. Save the page again and redo the edit.");
         }

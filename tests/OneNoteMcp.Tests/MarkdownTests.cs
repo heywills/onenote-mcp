@@ -46,7 +46,7 @@ public class MarkdownTests
     {
         var page = new XElement(XName.Get("Page", Ns), new XAttribute("name", "Sample"),
             new XElement(XName.Get("QuickStyleDef", Ns), new XAttribute("index", "0"), new XAttribute("name", "PageTitle")),
-            new XElement(XName.Get("Title", Ns)));
+            new XElement(XName.Get("Title", Ns), new XElement(XName.Get("OE", Ns), new XElement(XName.Get("T", Ns), "Sample"))));
         HtmlToOneNote.AddToPage(page, MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true);
         return PageMarkdown.Convert(page.ToString()).Markdown;
     }
@@ -144,7 +144,7 @@ public class MarkdownTests
     [Fact]
     public void WritesImagesAsTheCallerAsks()
     {
-        var xml = $"""<one:Page xmlns:one="{Ns}" name="P"><one:Title/><one:Outline><one:OEChildren><one:OE><one:Image><one:CallbackID callbackID="cb"/></one:Image></one:OE></one:OEChildren></one:Outline></one:Page>""";
+        var xml = $"""<one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title><one:Outline><one:OEChildren><one:OE><one:Image><one:CallbackID callbackID="cb"/></one:Image></one:OE></one:OEChildren></one:Outline></one:Page>""";
         Assert.Equal("# P\n\n![Image 1](My%20page_images/image-1.png)", PageMarkdown.Convert(xml, img => $"![Image {img.Index}](My%20page_images/image-{img.Index}.png)").Markdown);
     }
 
@@ -175,7 +175,7 @@ public class MarkdownTests
     public void ReadsImageTextOnOneLineWithACap()
     {
         static string? Text(string ocr) => PageMarkdown.Convert($"""
-            <one:Page xmlns:one="{Ns}" name="P"><one:Title/><one:Outline><one:OEChildren><one:OE><one:Image>
+            <one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title><one:Outline><one:OEChildren><one:OE><one:Image>
             <one:OCRData lang="en-US"><one:OCRText><![CDATA[{ocr}]]></one:OCRText></one:OCRData><one:CallbackID callbackID="cb"/>
             </one:Image></one:OE></one:OEChildren></one:Outline></one:Page>
             """).Images[0].Text;
@@ -233,7 +233,7 @@ public class MarkdownTests
     }
 
     private static string Read(string body, string pageName = "P", bool hasTitle = true) =>
-        PageMarkdown.Convert($"""<one:Page xmlns:one="{Ns}" name="{pageName}">{(hasTitle ? "<one:Title/>" : "")}<one:Outline><one:OEChildren>{body}</one:OEChildren></one:Outline></one:Page>""").Markdown;
+        PageMarkdown.Convert($"""<one:Page xmlns:one="{Ns}" name="{pageName}">{(hasTitle ? "<one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>" : "")}<one:Outline><one:OEChildren>{body}</one:OEChildren></one:Outline></one:Page>""").Markdown;
 
     [Fact]
     public void WritesScriptLinksAsText() =>
@@ -253,8 +253,8 @@ public class MarkdownTests
     }
 
     [Fact]
-    public void KeepsChildrenOfTheRepeatedTitleLine() =>
-        Assert.Equal("# Meeting\n\n- child bullet", Read(
+    public void ReadsAPageWithNoTitleAsUntitled() =>
+        Assert.Equal("#\n\nMeeting\n\n- child bullet", Read(
             "<one:OE><one:T><![CDATA[Meeting]]></one:T><one:OEChildren><one:OE><one:List><one:Bullet bullet=\"2\"/></one:List><one:T><![CDATA[child bullet]]></one:T></one:OE></one:OEChildren></one:OE>",
             "Meeting", hasTitle: false));
 
@@ -263,7 +263,7 @@ public class MarkdownTests
     public void DropsStyleItalicFromH4AndH6()
     {
         var xml = $"""
-            <one:Page xmlns:one="{Ns}" name="P"><one:Title/>
+            <one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:QuickStyleDef index="4" name="h4" italic="true"/><one:QuickStyleDef index="6" name="h6" italic="true"/>
               <one:Outline><one:OEChildren>
                 <one:OE quickStyleIndex="4"><one:T><![CDATA[<span style='font-style:italic'>Four</span>]]></one:T></one:OE>
@@ -279,7 +279,7 @@ public class MarkdownTests
     public void KeepsSideBySideListsApart()
     {
         var xml = $"""
-            <one:Page xmlns:one="{Ns}" name="P"><one:Title/>
+            <one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:Outline><one:OEChildren><one:OE><one:List><one:Bullet bullet="2"/></one:List><one:T><![CDATA[left]]></one:T></one:OE></one:OEChildren></one:Outline>
               <one:Outline><one:OEChildren><one:OE><one:List><one:Bullet bullet="2"/></one:List><one:T><![CDATA[right]]></one:T></one:OE></one:OEChildren></one:Outline>
             </one:Page>
@@ -370,7 +370,7 @@ public class MarkdownTests
     public void ReadsQuotedItemChildrenAndCellCodeAndLinksInCode()
     {
         var xml = $"""
-            <one:Page xmlns:one="{Ns}" name="P"><one:Title/>
+            <one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:QuickStyleDef index="5" name="blockquote"/><one:QuickStyleDef index="6" name="code"/>
               <one:Outline><one:OEChildren>
                 <one:OE quickStyleIndex="5"><one:List><one:Bullet bullet="2"/></one:List><one:T>item</one:T>
@@ -481,7 +481,7 @@ public class MarkdownTests
 
     [Fact]
     public void ReadsAPageWithADuplicateStyleIndex() =>
-        Assert.Equal("# P\n\nx", PageMarkdown.Convert($"""<one:Page xmlns:one="{Ns}" name="P"><one:Title/><one:QuickStyleDef index="1" name="p"/><one:QuickStyleDef index="1" name="h1"/><one:Outline><one:OEChildren><one:OE quickStyleIndex="1"><one:T>x</one:T></one:OE></one:OEChildren></one:Outline></one:Page>""").Markdown);
+        Assert.Equal("# P\n\nx", PageMarkdown.Convert($"""<one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title><one:QuickStyleDef index="1" name="p"/><one:QuickStyleDef index="1" name="h1"/><one:Outline><one:OEChildren><one:OE quickStyleIndex="1"><one:T>x</one:T></one:OE></one:OEChildren></one:Outline></one:Page>""").Markdown);
 
     [Fact]
     public void RestoresBackslashesOnlyInFileLinks()
@@ -524,7 +524,7 @@ public class MarkdownTests
     [InlineData("Using <b> tags", @"Using \<b> tags")]
     public void EscapesThePageTitle(string title, string heading)
     {
-        var markdown = PageMarkdown.Convert($"""<one:Page xmlns:one="{Ns}" name="{System.Security.SecurityElement.Escape(title)}"><one:Title/></one:Page>""").Markdown;
+        var markdown = PageMarkdown.Convert($"""<one:Page xmlns:one="{Ns}" name="{System.Security.SecurityElement.Escape(title)}"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title></one:Page>""").Markdown;
 
         Assert.Equal($"# {heading}", markdown);
         Assert.Equal(title, MarkdownToOneNote.SplitTitle(markdown).Title);
@@ -534,7 +534,7 @@ public class MarkdownTests
     public void JoinsTextRunsInTableCells()
     {
         var xml = $"""
-            <one:Page xmlns:one="{Ns}" name="P"><one:Title/><one:Outline><one:OEChildren><one:OE><one:Table>
+            <one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title><one:Outline><one:OEChildren><one:OE><one:Table>
               <one:Row><one:Cell><one:OEChildren><one:OE><one:T><![CDATA[H]]></one:T></one:OE></one:OEChildren></one:Cell></one:Row>
               <one:Row><one:Cell><one:OEChildren><one:OE><one:T><![CDATA[plain ]]></one:T><one:T style="font-weight:bold"><![CDATA[bold]]></one:T></one:OE></one:OEChildren></one:Cell></one:Row>
             </one:Table></one:OE></one:OEChildren></one:Outline></one:Page>
@@ -548,14 +548,17 @@ public class MarkdownTests
     {
         static string Outline(string body) => $"<one:Outline><one:OEChildren>{body}</one:OEChildren></one:Outline>";
         const string bullet = "<one:List><one:Bullet bullet=\"2\"/></one:List>";
-        var xml = $"""<one:Page xmlns:one="{Ns}" name="P"><one:Title/>{Outline($"<one:OE>{bullet}<one:T>a</one:T></one:OE>")}{Outline("<one:OE><one:T>para</one:T></one:OE>")}{Outline($"<one:OE>{bullet}<one:T>b</one:T></one:OE>")}</one:Page>""";
+        var xml = $"""<one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>{Outline($"<one:OE>{bullet}<one:T>a</one:T></one:OE>")}{Outline("<one:OE><one:T>para</one:T></one:OE>")}{Outline($"<one:OE>{bullet}<one:T>b</one:T></one:OE>")}</one:Page>""";
 
         Assert.Equal("# P\n\n- a\n\npara\n\n- b", PageMarkdown.Convert(xml).Markdown);
     }
 
     [Fact]
-    public void TreatsAnEmptyHeadingAsNoTitle() =>
-        Assert.Null(MarkdownToOneNote.SplitTitle("#\n\nBody").Title);
+    public void ReadsABareHashAsAnEmptyTitle()
+    {
+        var (title, body) = MarkdownToOneNote.SplitTitle("#\n\nBody");
+        Assert.Equal(("", "Body"), (title, body.Trim()));
+    }
 
     [Fact]
     public void EscapesBracketsInLinkText() =>
@@ -577,7 +580,7 @@ public class MarkdownTests
     public void WrapsLinkDestinationsWithSpaces()
     {
         var xml = $"""
-            <one:Page xmlns:one="{Ns}" name="L"><one:Title/>
+            <one:Page xmlns:one="{Ns}" name="L"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:Outline><one:OEChildren>
                 <one:OE><one:T><![CDATA[See <a href="onenote:///C:/My Notes/a.one#x">Page (old)</a> and <a href="https://x.test/a_(b)">this</a>]]></one:T></one:OE>
               </one:OEChildren></one:Outline>
@@ -591,7 +594,7 @@ public class MarkdownTests
     public void TreatsOnlyMonospaceFontsAsCode()
     {
         var xml = $"""
-            <one:Page xmlns:one="{Ns}" name="F"><one:Title/>
+            <one:Page xmlns:one="{Ns}" name="F"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:QuickStyleDef index="0" name="p" font="Cascadia Mono"/>
               <one:Outline><one:OEChildren>
                 <one:OE quickStyleIndex="0"><one:T><![CDATA[Body in a monospace page font]]></one:T></one:OE>
@@ -616,7 +619,7 @@ public class MarkdownTests
     public void EscapesTextTypedInOneNote()
     {
         var xml = $"""
-            <one:Page xmlns:one="{Ns}" name="Typed"><one:Title/>
+            <one:Page xmlns:one="{Ns}" name="Typed"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:Outline><one:OEChildren>
                 <one:OE><one:T><![CDATA[________________________]]></one:T></one:OE>
                 <one:OE><one:T><![CDATA[# 1 priority: 2 * 3 = 6]]></one:T></one:OE>
@@ -691,7 +694,7 @@ public class MarkdownTests
     public void KeepsIndentedParagraphsOutsideListsFlush()
     {
         var xml = $"""
-            <one:Page xmlns:one="{Ns}" name="P">
+            <one:Page xmlns:one="{Ns}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:Outline><one:OEChildren>
                 <one:OE><one:T><![CDATA[Parent]]></one:T><one:OEChildren>
                   <one:OE><one:T><![CDATA[Indented child]]></one:T></one:OE>

@@ -225,7 +225,32 @@ public class LiveTests : IClassFixture<LiveNotebook>
     [LiveFact]
     public void CreatesAnUntitledPage() =>
         WithCreated(_tools.CreatePage(SectionId(), "Live untitled test (deleting now)", format: "markdown"), pageId =>
-            Assert.Equal("# Live untitled test (deleting now)", _tools.GetPage(pageId, inline: true, format: "markdown")));
+        {
+            const string untitled = "#\n\nLive untitled test (deleting now)";
+            Assert.Equal(untitled, _tools.GetPage(pageId, inline: true, format: "markdown"));
+            var folder = Path.Combine(Path.GetTempPath(), $"onenote-mcp-test-{Guid.NewGuid():N}");
+            try
+            {
+                // A copy from the saved file stays untitled
+                var saved = Path.Combine(folder, "page.md");
+                _tools.GetPage(pageId, saved);
+                WithCreated(_tools.CreatePage(SectionId(), inputPath: saved), copyId =>
+                    Assert.Equal(untitled, _tools.GetPage(copyId, inline: true, format: "markdown")));
+
+                var edit = Path.Combine(folder, "edit.md");
+                _tools.GetPage(pageId, edit, edit: true);
+                File.WriteAllText(edit, "# Live titled test" + File.ReadAllText(edit)[1..]);
+                _tools.EditPage(pageId, edit);
+                Assert.Equal("# Live titled test\n\nLive untitled test (deleting now)", _tools.GetPage(pageId, inline: true, format: "markdown"));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+            }
+        });
 
     /// <summary>A page moves to another section and back, with a new ID in each, and keeps its content.</summary>
     [LiveFact]

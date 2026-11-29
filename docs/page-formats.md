@@ -17,7 +17,9 @@ An image OneNote hasn't downloaded yet shows as `[Image N: reason]`, with any te
 
 ## Creating pages
 
-The create tools take the body inline or from `inputPath`, an absolute UTF-8 file path. The title comes from the `title` parameter, the Markdown's leading `# ` heading, or the HTML's `<title>`.
+The create tool takes the body inline or from `inputPath`, an absolute UTF-8 file path. The title comes from the `title` parameter, the Markdown's leading `# ` heading, or the HTML's `<title>`. With none, the page is untitled, and OneNote lists it by its first line. An untitled page reads back with a bare `#` or an empty `<title>`.
+
+Every tool that reads or writes Markdown or HTML takes `format`: `markdown` or `html`. A path ending in `.md`, `.html`, or `.htm` sets it, and a `format` that disagrees is refused. Inline content, and other paths, need `format`.
 
 Local PNG, JPEG, GIF, BMP, and TIFF images are embedded:
 - From a file: images inside the file's folder, by relative path
