@@ -739,11 +739,12 @@ public static partial class PageMarkdown
             return false;
         }
 
-        // Both sides unescaped: text such as onenote://host/%E2%80%A6 gets a link to itself
+        // The text as shown or unescaped: onenote://host/%E2%80%A6 links to itself, and a literal % in a path may be escaped as %25
         var target = LettersAndDigits(Uri.UnescapeDataString(href));
-        var shown = LettersAndDigits(Uri.UnescapeDataString(text));
-        return shown.Length > 0 && (target == shown || target == "file" + shown);
+        return Spells(target, LettersAndDigits(text)) || Spells(target, LettersAndDigits(Uri.UnescapeDataString(text)));
     }
+
+    private static bool Spells(string target, string shown) => shown.Length > 0 && (target == shown || target == "file" + shown);
 
     private static string LettersAndDigits(string s) => new([.. s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
 
