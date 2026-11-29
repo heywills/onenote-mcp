@@ -13,13 +13,13 @@ Verified facts about the systems this server calls. Details are in each topic.
 ## OneNote COM
 
 - [COM interop](topics/com-interop.md): `Application2Class` only, one call at a time, reconnect after RPC errors
-- [Error codes](topics/error-codes.md): what each HRESULT means, and which ones change nothing
+- [Error codes](topics/error-codes.md): what each HRESULT means, which ones change nothing, and sync errors seen in OneNote's window
 - [Page XML](topics/page-xml.md): how OneNote stores and rewrites text, formatting, lists, tags, and tables
 - [Updating page content](topics/update-page-content.md): an outline sent by ID replaces all its paragraphs; ID-only stubs wipe text
 - [Last-modified time](topics/last-modified-time.md): API edits never move it; the expected-time guard compares in UTC
 - [Deleting](topics/deleting.md): `DeletePageContent` removes outlines, not paragraphs; Deleted Pages is read-only; deleting in the Recycle Bin is for good
-- [Hierarchy and moves](topics/hierarchy.md): creating and closing notebooks, creating sections and groups; an existing name opens the existing one; a page that changes section gets a new ID, but its link's page-id stays
-- [Links](topics/links.md): "Copy link to page" formats, and how OneNote stores links
+- [Hierarchy and moves](topics/hierarchy.md): creating and closing notebooks, where OneNote keeps them, personal OneDrive sync, creating sections and groups; an existing name opens the existing one; a page that changes section gets a new ID, but its link's page-id stays
+- [Links](topics/links.md): "Copy link to page" formats, how OneNote stores links, and its auto-links on write
 - [Images](topics/images.md): missing images, recognized text, and what `GetBinaryPageContent` returns
 
 ## Windows Search
