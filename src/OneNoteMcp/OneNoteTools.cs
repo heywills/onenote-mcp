@@ -27,8 +27,10 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
 
     private const string FormatDescription = """
         markdown (default) or html. HTML keeps what Markdown drops: colors, highlights, fonts, sizes, alignment, indents, cell shading, image sizes.
-        onenote_create_page reads it back, with the title from <title>.
+        onenote_create_page reads it back from a .html file, or with format=html, with the title from <title>.
         """;
+
+    private const string InputFormatDescription = "markdown or html. Empty for html when inputPath ends in .html or .htm, else markdown.";
 
     private const int DefaultMaxResults = 20;
     private const string SearchDescription = """
@@ -176,6 +178,10 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         "html" => true,
         _ => throw new McpException($"format must be markdown or html, not \"{format}\""),
     };
+
+    /// <summary>Whether input content is HTML: <paramref name="format"/>, or when it's empty, <paramref name="inputPath"/>'s extension.</summary>
+    private static bool IsHtml(string format, string inputPath) =>
+        string.IsNullOrWhiteSpace(format) ? Path.GetExtension(inputPath).ToLowerInvariant() is ".html" or ".htm" : IsHtml(format);
 
     private string PageText(string pageId, bool html)
     {
@@ -345,9 +351,9 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description("The page body. Required unless inputPath or title is given.")] string content = "",
         [Description("Page title. Empty to use the Markdown's leading \"# \" heading, which is then left out of the body, or the HTML's <title>. A given title leaves that heading in the body.")] string title = "",
         [Description("Absolute path of a file for the page body, instead of content")] string inputPath = "",
-        [Description("markdown or html. Empty for html when inputPath ends in .html or .htm, else markdown.")] string format = "")
+        [Description(InputFormatDescription)] string format = "")
     {
-        var html = string.IsNullOrWhiteSpace(format) ? Path.GetExtension(inputPath).ToLowerInvariant() is ".html" or ".htm" : IsHtml(format);
+        var html = IsHtml(format, inputPath);
         var body = Input(content, inputPath, nameof(content));
         if (string.IsNullOrWhiteSpace(body) && string.IsNullOrWhiteSpace(title))
         {
@@ -367,7 +373,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         if (string.IsNullOrWhiteSpace(title))
         {
             (var heading, body) = MarkdownToOneNote.SplitTitle(body);
-            title = heading ?? throw new McpException("No title: pass a title or start the Markdown with a \"# \" heading");
+            title = heading ?? throw new McpException("No title: pass a title or start the Markdown with a \"# \" heading. For HTML, pass format=html.");
         }
 
         return CreatePageFromHtml(sectionId, title, MarkdownToOneNote.ToHtml(body), ImageFolder(inputPath), fromMarkdown: true);
@@ -384,9 +390,9 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description("The page ID")] string pageId,
         [Description("The content to add. Required unless inputPath is given.")] string content = "",
         [Description("Absolute path of a file with the content, instead of content")] string inputPath = "",
-        [Description("markdown (default) or html")] string format = "markdown")
+        [Description(InputFormatDescription)] string format = "")
     {
-        var html = IsHtml(format);
+        var html = IsHtml(format, inputPath);
         var body = Input(content, inputPath, nameof(content));
         if (string.IsNullOrWhiteSpace(body))
         {

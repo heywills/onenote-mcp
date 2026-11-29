@@ -63,12 +63,12 @@ public sealed class ToolTests : IDisposable
     }
 
     [Theory]
-    [InlineData("page.htm", "", "T")]
-    [InlineData("page.HTML", "", "T")]
-    [InlineData("page.md", "html", "T")]
-    [InlineData("page.html", "markdown", "x")]
-    [InlineData("page.txt", "", "x")]
-    public void TakesTheFormatFromTheInputPath(string name, string format, string title)
+    [InlineData("page.htm", "", true)]
+    [InlineData("page.HTML", "", true)]
+    [InlineData("page.md", "html", true)]
+    [InlineData("page.html", "markdown", false)]
+    [InlineData("page.txt", "", false)]
+    public void TakesTheFormatFromTheInputPath(string name, string format, bool html)
     {
         _oneNote.NewPage = _ => "new";
         _oneNote.PageContent = Only("new", FakeOneNote.Page());
@@ -76,7 +76,9 @@ public sealed class ToolTests : IDisposable
         var path = Path.Combine(_folder, name);
         File.WriteAllText(path, "# x\n\n<html><head><title>T</title></head><body><p>y</p></body></html>");
 
-        Assert.Contains($"\"title\": \"{title}\"", _tools.CreatePage("section", inputPath: path, format: format));
+        Assert.Contains($"\"title\": \"{(html ? "T" : "x")}\"", _tools.CreatePage("section", inputPath: path, format: format));
+        // HTML keeps "# x" as text; Markdown makes it the title
+        Assert.Equal(html, Assert.Single(_oneNote.Updated).Contains("# x"));
     }
 
     [Fact]
@@ -371,6 +373,23 @@ public sealed class ToolTests : IDisposable
         Assert.Equal(["Old", "New task"], update.Descendants(XName.Get("T", FakeOneNote.Ns)).Select(t => t.Value));
         // Guarded by the page's last-modified time, in UTC
         Assert.Equal(new DateTime(2026, 11, 28, 6, 2, 35, DateTimeKind.Utc), Assert.Single(_oneNote.UpdateTimes));
+    }
+
+    [Theory]
+    [InlineData("added.html", true)]
+    [InlineData("added.md", false)]
+    public void AppendsInTheInputPathsFormat(string name, bool html)
+    {
+        AppendablePage();
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, name);
+        File.WriteAllText(path, "# New");
+
+        _tools.AppendToPage("page", inputPath: path);
+
+        // HTML keeps "# New" as text; Markdown makes it a heading
+        var update = XElement.Parse(Assert.Single(_oneNote.Updated));
+        Assert.Equal(html, update.Descendants(XName.Get("T", FakeOneNote.Ns)).Last().Value.Contains("# New"));
     }
 
     [Fact]
