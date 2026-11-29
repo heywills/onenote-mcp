@@ -34,7 +34,7 @@ public sealed class ToolTests : IDisposable
         _oneNote.PageContent = Only("new", FakeOneNote.Page());
         _oneNote.Update = _ => throw new McpException("Update failed");
 
-        Assert.Equal("Update failed", Assert.Throws<McpException>(() => _tools.CreatePage("section", "T", "<p>x</p>")).Message);
+        Assert.Equal("Update failed", Assert.Throws<McpException>(() => _tools.CreatePage("section", "<p>x</p>", "T", format: "html")).Message);
         Assert.Equal([("new", true)], _oneNote.Deleted);
     }
 
@@ -46,7 +46,7 @@ public sealed class ToolTests : IDisposable
         _oneNote.Update = _ => throw new McpException("Update failed");
         _oneNote.Delete = (_, _) => throw new InvalidOperationException("Delete failed");
 
-        Assert.Equal("Update failed", Assert.Throws<McpException>(() => _tools.CreatePage("section", "T", "<p>x</p>")).Message);
+        Assert.Equal("Update failed", Assert.Throws<McpException>(() => _tools.CreatePage("section", "<p>x</p>", "T", format: "html")).Message);
         Assert.Equal([("new", true)], _oneNote.Deleted);
     }
 
@@ -56,10 +56,84 @@ public sealed class ToolTests : IDisposable
         _oneNote.NewPage = _ => "new";
         _oneNote.PageContent = Only("new", FakeOneNote.Page());
 
-        Assert.Contains("\"page_id\": \"new\"", _tools.CreatePage("section", "Q&A"));
+        Assert.Contains("\"page_id\": \"new\"", _tools.CreatePage("section", title: "Q&A"));
         var page = System.Xml.Linq.XElement.Parse(Assert.Single(_oneNote.Updated));
         Assert.Equal("Q&amp;A", page.Element(System.Xml.Linq.XName.Get("Title", FakeOneNote.Ns))!.Value);
         Assert.Empty(_oneNote.Deleted);
+    }
+
+    [Theory]
+    [InlineData("page.htm", "", true)]
+    [InlineData("page.HTML", "", true)]
+    [InlineData("page.md", "", false)]
+    [InlineData("page.txt", "html", true)]
+    [InlineData("page.txt", "Markdown", false)]
+    public void TakesTheFormatFromTheInputPath(string name, string format, bool html)
+    {
+        _oneNote.NewPage = _ => "new";
+        _oneNote.PageContent = Only("new", FakeOneNote.Page());
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, name);
+        File.WriteAllText(path, "<title>T</title>\n\n# x");
+
+        Assert.Contains($"\"title\": \"{(html ? "T" : "x")}\"", _tools.CreatePage("section", inputPath: path, format: format));
+        // HTML keeps "# x" as text; Markdown makes it the title
+        Assert.Equal(html, Assert.Single(_oneNote.Updated).Contains("# x"));
+    }
+
+    [Theory]
+    [InlineData("#", "markdown")]
+    [InlineData("#\n\n   ", "markdown")]
+    [InlineData("<!-- note -->\n\n#", "markdown")]
+    [InlineData("[ref]: https://x.test\n\n#", "markdown")]
+    [InlineData("<html><head><title></title></head><body><p> </p></body></html>", "html")]
+    public void RefusesAPageWithNoContentOrTitle(string content, string format)
+    {
+        Assert.Equal("No content or title: pass content, a file with content, or a title", Assert.Throws<McpException>(() => _tools.CreatePage("section", content, format: format)).Message);
+        Assert.Empty(_oneNote.Updated);
+    }
+
+    [Fact]
+    public void ChecksTheFormatOfATitleOnlyPage()
+    {
+        Assert.Contains("format must be markdown or html", Assert.Throws<McpException>(() => _tools.CreatePage("section", title: "X", format: "xml")).Message);
+        Assert.Empty(_oneNote.Updated);
+    }
+
+    [Theory]
+    [InlineData("page.md", "html", "format=html doesn't match inputPath's .md extension")]
+    [InlineData("page.htm", "markdown", "format=markdown doesn't match inputPath's .htm extension")]
+    [InlineData("page.txt", "", "Pass format: markdown or html. Only a .md, .html, or .htm inputPath sets it.")]
+    public void RefusesAFormatTheInputPathDoesntSet(string name, string format, string error)
+    {
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, name);
+        File.WriteAllText(path, "x");
+
+        Assert.Equal(error, Assert.Throws<McpException>(() => _tools.CreatePage("section", inputPath: path, format: format)).Message);
+        Assert.Equal(error, Assert.Throws<McpException>(() => _tools.AppendToPage("page", inputPath: path, format: format)).Message);
+        Assert.Empty(_oneNote.Updated);
+    }
+
+    [Fact]
+    public void NeedsAFormatForInlineContent()
+    {
+        Assert.Equal("Pass format: markdown or html", Assert.Throws<McpException>(() => _tools.CreatePage("section", "x")).Message);
+        Assert.Equal("Pass format: markdown or html", Assert.Throws<McpException>(() => _tools.AppendToPage("page", "x")).Message);
+    }
+
+    [Theory]
+    [InlineData("Just text", "markdown")]
+    [InlineData("<p>Just text</p>", "html")]
+    public void CreatesAnUntitledPage(string content, string format)
+    {
+        _oneNote.NewPage = _ => "new";
+        _oneNote.PageContent = Only("new", FakeOneNote.Page());
+
+        Assert.Contains("\"title\": \"\"", _tools.CreatePage("section", content, format: format));
+        var page = XElement.Parse(Assert.Single(_oneNote.Updated));
+        Assert.Equal("", page.Element(XName.Get("Title", FakeOneNote.Ns))!.Value);
+        Assert.Contains("Just text", page.ToString());
     }
 
     [Fact]
@@ -179,7 +253,7 @@ public sealed class ToolTests : IDisposable
         };
         _oneNote.PageContent = Only("s2-page", FakeOneNote.Page());
 
-        Assert.StartsWith("page_id: `s2-page`", _tools.GetPageByLink(Link, inline: true));
+        Assert.StartsWith("page_id: `s2-page`", _tools.GetPageByLink(Link, inline: true, format: "markdown"));
         Assert.Equal(["s1-page", "s2-page"], looked);
     }
 
@@ -194,7 +268,7 @@ public sealed class ToolTests : IDisposable
             return PageLink(Other);
         };
 
-        Assert.Contains("Page not found in its section (s1, s2)", Assert.Throws<McpException>(() => _tools.GetPageByLink(Link, inline: true)).Message);
+        Assert.Contains("Page not found in its section (s1, s2)", Assert.Throws<McpException>(() => _tools.GetPageByLink(Link, inline: true, format: "markdown")).Message);
         Assert.Equal(["s1-page", "s2-page"], looked);
     }
 
@@ -204,7 +278,7 @@ public sealed class ToolTests : IDisposable
         _oneNote.PageContent = Only("page", FakeOneNote.Page(Image("cb1") + Image("cb2", "a[1] *b*")));
 
         Assert.EndsWith("**Image References:**\n- [Image 1]: callback_id=`cb1`\n- [Image 2]: callback_id=`cb2` text: \"a[1\\] \\*b\\*\"\n",
-            _tools.GetPage("page", inline: true));
+            _tools.GetPage("page", inline: true, format: "markdown"));
     }
 
     [Fact]
@@ -347,7 +421,7 @@ public sealed class ToolTests : IDisposable
     public void AppendsMarkdownToTheBottomOutline()
     {
         AppendablePage();
-        var result = JsonDocument.Parse(_tools.AppendToPage(" page ", "- [ ] New task")).RootElement;
+        var result = JsonDocument.Parse(_tools.AppendToPage(" page ", "- [ ] New task", format: "markdown")).RootElement;
 
         Assert.Equal("end of the bottom outline", result.GetProperty("placed").GetString());
         var update = XElement.Parse(Assert.Single(_oneNote.Updated));
@@ -357,12 +431,56 @@ public sealed class ToolTests : IDisposable
     }
 
     [Fact]
+    public void AppendsAnUntitledPageWithoutTheMarker()
+    {
+        AppendablePage();
+        // OneNote names an untitled page after its first line
+        _oneNote.PageContent = Only("page", AppendPage.Replace("<![CDATA[P]]>", "<![CDATA[]]>").Replace("name=\"P\"", "name=\"Old\""));
+
+        var result = JsonDocument.Parse(_tools.AppendToPage("page", "#\n\nNew", format: "markdown")).RootElement;
+
+        Assert.Equal("", result.GetProperty("title").GetString());
+        var update = XElement.Parse(Assert.Single(_oneNote.Updated));
+        Assert.Equal(["Old", "New"], update.Element(XName.Get("Outline", FakeOneNote.Ns))!.Descendants(XName.Get("T", FakeOneNote.Ns)).Select(t => t.Value));
+        Assert.Equal("Pass content or inputPath", Assert.Throws<McpException>(() => _tools.AppendToPage("page", "#", format: "markdown")).Message);
+    }
+
+    [Fact]
+    public void CreatesATitledPageWithoutTheMarker()
+    {
+        _oneNote.NewPage = _ => "new";
+        _oneNote.PageContent = Only("new", FakeOneNote.Page());
+
+        _tools.CreatePage("section", "#\n\nFirst line", "Copy", format: "markdown");
+
+        var page = XElement.Parse(Assert.Single(_oneNote.Updated));
+        Assert.Equal(["Copy", "First line"], page.Descendants(XName.Get("T", FakeOneNote.Ns)).Select(t => t.Value));
+    }
+
+    [Theory]
+    [InlineData("added.html", true)]
+    [InlineData("added.md", false)]
+    public void AppendsInTheInputPathsFormat(string name, bool html)
+    {
+        AppendablePage();
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, name);
+        File.WriteAllText(path, "# New");
+
+        _tools.AppendToPage("page", inputPath: path);
+
+        // HTML keeps "# New" as text; Markdown makes it a heading
+        var update = XElement.Parse(Assert.Single(_oneNote.Updated));
+        Assert.Equal(html, update.Descendants(XName.Get("T", FakeOneNote.Ns)).Last().Value.Contains("# New"));
+    }
+
+    [Fact]
     public void AppendsANewOutlineWhenThePageHasNoLastModifiedTime()
     {
         AppendablePage();
         _oneNote.PageContent = Only("page", AppendPage.Replace("lastModifiedTime=\"2026-11-28T06:02:35.000Z\"", ""));
 
-        var result = JsonDocument.Parse(_tools.AppendToPage("page", "New")).RootElement;
+        var result = JsonDocument.Parse(_tools.AppendToPage("page", "New", format: "markdown")).RootElement;
 
         Assert.Equal("new outline at the bottom", result.GetProperty("placed").GetString());
         Assert.Null(XElement.Parse(Assert.Single(_oneNote.Updated)).Element(XName.Get("Outline", FakeOneNote.Ns))!.Attribute("objectID"));
@@ -406,7 +524,7 @@ public sealed class ToolTests : IDisposable
         AppendablePage();
         FailJoin(hresult);
 
-        Assert.Contains(error, Assert.Throws<McpException>(() => _tools.AppendToPage("page", "New")).Message);
+        Assert.Contains(error, Assert.Throws<McpException>(() => _tools.AppendToPage("page", "New", format: "markdown")).Message);
         Assert.Single(_oneNote.Updated);
     }
 
@@ -415,7 +533,7 @@ public sealed class ToolTests : IDisposable
     {
         AppendablePage("isInRecycleBin=\"true\"");
 
-        Assert.Contains("is in Deleted Pages", Assert.Throws<McpException>(() => _tools.AppendToPage("page", "x")).Message);
+        Assert.Contains("is in Deleted Pages", Assert.Throws<McpException>(() => _tools.AppendToPage("page", "x", format: "markdown")).Message);
         Assert.Empty(_oneNote.Updated);
     }
 

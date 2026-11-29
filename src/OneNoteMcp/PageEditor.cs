@@ -35,7 +35,8 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
             throw new McpException($"The file is for page {file.PageId}, not {pageId}");
         }
 
-        var self = PageAppender.ReadPage(oneNote, pageId);
+        // Refuses a non-page or a page in Deleted Pages
+        PageAppender.ReadPage(oneNote, pageId);
         var page = XElement.Parse(oneNote.GetPageContent(pageId));
         var current = PageEditFile.Objects(page).ToDictionary(e => (string)e.Attribute("objectID")!);
         var kept = file.Regions.Where(r => r.Id is not null).ToDictionary(r => r.Id!);
@@ -70,14 +71,14 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
         // A delete is on purpose, so an image that can't be read now doesn't block it.
         var emptied = kept.Values.Where(r => r.Body.Length == 0 && r.Text != PageEditFile.TextHash("")).ToList();
         var deletes = emptied.Select(r => r.Id!).Where(id => Check(id, file, current, null, null, mustExist: false)).ToList();
-        var title = NewTitle(file, page, self);
+        var title = NewTitle(file, page);
 
         var work = new XElement(page);
         var images = (Embedded: 0, Linked: 0);
         var outlines = changes.Select(r => Rebuild(work, r, file.Html, loadImage, current[r.Id!], ref images)).ToList();
         var added = Add(work, page, file, loadImage, ref images);
         var deleted = Apply(pageId, page, work, title, outlines, added, deletes.ToDictionary(id => id, id => Name(current[id])), file, lastTry);
-        return deleted is null ? null : new PageEdit("edited", pageId, file.Title is not null && title is not null ? file.Title : (string?)self.Attribute("name") ?? "", title is not null,
+        return deleted is null ? null : new PageEdit("edited", pageId, file.Title is not null && title is not null ? file.Title : PageMarkdown.Parts(page).Title, title is not null,
             outlines.Count, added, deleted, kept.Count - changes.Count - emptied.Count, images.Embedded, images.Linked);
     }
 
@@ -184,14 +185,14 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
     }
 
     /// <summary>The page's Title with the file's title, or null when it didn't change.</summary>
-    private static XElement? NewTitle(PageEditFile.Parsed file, XElement page, XElement self)
+    private static XElement? NewTitle(PageEditFile.Parsed file, XElement page)
     {
         if (file.Title is null || PageEditFile.Hash(file.Title) == file.TitleHash)
         {
             return null;
         }
 
-        if (PageEditFile.TitleHash((string?)self.Attribute("name") ?? "", file.Html) != file.TitleHash)
+        if (PageEditFile.TitleHash(PageMarkdown.Parts(page).Title, file.Html) != file.TitleHash)
         {
             throw new McpException("The title changed in OneNote since the file was saved. Save the page again and redo the edit.");
         }

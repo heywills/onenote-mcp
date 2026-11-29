@@ -15,7 +15,7 @@ public class TagTests
           <one:TagDef index="0" type="0" symbol="3" name="To Do"/>
           <one:TagDef index="1" type="1" symbol="13" name="Important"/>
           <one:TagDef index="2" type="106" symbol="94" name="Attendance"/>
-          <one:Title/>
+          <one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
           <one:Outline><one:OEChildren>
             <one:OE><one:Tag index="0" completed="true"/><one:T><![CDATA[Call Ann]]></one:T></one:OE>
             <one:OE><one:Tag index="1" completed="false"/><one:T><![CDATA[Ship by Friday]]></one:T></one:OE>
@@ -35,7 +35,7 @@ public class TagTests
     {
         var page = $"""
             <one:Page xmlns:one="{One}" name="P"><one:TagDef index="0" type="0" symbol="3" name="To Do"/>
-              <one:QuickStyleDef index="1" name="h2"/><one:Title/>
+              <one:QuickStyleDef index="1" name="h2"/><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:Outline><one:OEChildren>
                 <one:OE><one:List><one:Bullet bullet="2"/></one:List><one:T>Bullet</one:T></one:OE>
                 <one:OE><one:T></one:T></one:OE>
@@ -64,7 +64,7 @@ public class TagTests
     {
         var page = $"""
             <one:Page xmlns:one="{One}" name="P"><one:TagDef index="0" type="0" symbol="3" name="To Do"/>
-              <one:TagDef index="1" type="1" symbol="13" name="Important"/><one:Title/>
+              <one:TagDef index="1" type="1" symbol="13" name="Important"/><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:Outline><one:OEChildren>
                 <one:OE><one:Tag index="0" completed="false"/><one:Tag index="1" completed="false"/><one:T></one:T></one:OE>
                 <one:OE><one:List><one:Bullet bullet="2"/></one:List><one:T>a</one:T>
@@ -90,7 +90,7 @@ public class TagTests
     public void KeepsLinksLabelledX()
     {
         var page = $"""
-            <one:Page xmlns:one="{One}" name="P"><one:TagDef index="0" type="0" symbol="3" name="To Do"/><one:Title/><one:Outline><one:OEChildren>
+            <one:Page xmlns:one="{One}" name="P"><one:TagDef index="0" type="0" symbol="3" name="To Do"/><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title><one:Outline><one:OEChildren>
               <one:OE><one:List><one:Bullet bullet="2"/></one:List><one:T><![CDATA[<a href="https://x.test/">x</a> marks it]]></one:T></one:OE>
               <one:OE><one:Tag index="0" completed="false"/><one:T><![CDATA[<a href="https://z.test/">x</a> to do]]></one:T></one:OE>
               <one:OE><one:List><one:Bullet bullet="2"/></one:List><one:T><![CDATA[<a href="https://y.test/"> </a> blank]]></one:T></one:OE>
@@ -184,9 +184,8 @@ public class TagTests
     public void RoundTripsTaskItems()
     {
         var page = Create(MarkdownToOneNote.ToHtml(TaskMarkdown), fromMarkdown: true);
-        page.SetAttributeValue("name", "P");
 
-        Assert.Equal($"# P\n\n{TaskMarkdown}", PageMarkdown.Convert(page.ToString()).Markdown);
+        Assert.Equal($"#\n\n{TaskMarkdown}", PageMarkdown.Convert(page.ToString()).Markdown);
     }
 
     private static XElement Create(string html, bool fromMarkdown)

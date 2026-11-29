@@ -109,12 +109,16 @@ public class ParserTests
     }
 
     [Fact]
-    public void SkipsFirstLineOnlyWhenOneNoteNamedThePageFromIt()
+    public void ReadsAPageWithoutTitleTextAsUntitled()
     {
+        // OneNote names an untitled page after its first line
         var bodyStartsWithTitle = PageXml.Replace("This is paragraph one.", "Test Page]]></one:T></one:OE><one:OE><one:T><![CDATA[This is paragraph one.");
         var noTitleElement = System.Text.RegularExpressions.Regex.Replace(bodyStartsWithTitle, "<one:Title>.*?</one:Title>", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+        var emptyTitle = System.Text.RegularExpressions.Regex.Replace(bodyStartsWithTitle, "<one:Title>.*?</one:Title>", "<one:Title><one:OE><one:T><![CDATA[]]></one:T></one:OE></one:Title>", System.Text.RegularExpressions.RegexOptions.Singleline);
 
-        Assert.StartsWith("# Test Page\n\nThis is paragraph one.", PageMarkdown.Convert(noTitleElement).Markdown);
+        Assert.StartsWith("#\n\nTest Page\n\nThis is paragraph one.", PageMarkdown.Convert(noTitleElement).Markdown);
+        Assert.StartsWith("#\n\nTest Page\n\nThis is paragraph one.", PageMarkdown.Convert(emptyTitle).Markdown);
+        Assert.Contains("<title></title>", PageHtml.Convert(emptyTitle).Html);
         Assert.StartsWith("# Test Page\n\nTest Page\n\nThis is paragraph one.", PageMarkdown.Convert(bodyStartsWithTitle).Markdown);
     }
 

@@ -71,13 +71,13 @@ public class OutputTests
     [Fact]
     public void RejectsContentAndInputPathTogether()
     {
-        Assert.Contains("not both", Assert.Throws<McpException>(() => _tools.CreatePageFromMarkdown("{section}", "# T", inputPath: @"C:\work\page.md")).Message);
-        Assert.Contains("not both", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", "T", "<p>x</p>", @"C:\work\page.html")).Message);
+        Assert.Contains("not both", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", "# T", inputPath: @"C:\work\page.md")).Message);
+        Assert.Contains("not both", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", "<p>x</p>", "T", @"C:\work\page.html")).Message);
     }
 
     [Fact]
-    public void NeedsMarkdownOrInputPath() =>
-        Assert.Contains("Pass markdown or inputPath", Assert.Throws<McpException>(() => _tools.CreatePageFromMarkdown("{section}")).Message);
+    public void NeedsContentOrATitle() =>
+        Assert.Contains("No content or title", Assert.Throws<McpException>(() => _tools.CreatePage("{section}")).Message);
 
     [Theory]
     [InlineData(@"notes\page.md", "must be absolute")]
@@ -88,17 +88,17 @@ public class OutputTests
     [InlineData(@"C:\work\CONIN$", "reserves")]
     [InlineData("C:\\work\\a\0b.md", "valid path")]
     public void ChecksTheInputPath(string path, string error) =>
-        Assert.Contains(error, Assert.Throws<McpException>(() => _tools.CreatePageFromMarkdown("{section}", inputPath: path)).Message);
+        Assert.Contains(error, Assert.Throws<McpException>(() => _tools.CreatePage("{section}", inputPath: path)).Message);
 
     [Fact]
     public void RejectsAFolderAsInput() =>
-        Assert.Contains("must name a file", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", "T", inputPath: Path.GetTempPath().TrimEnd('\\'))).Message);
+        Assert.Contains("must name a file", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", title: "T", inputPath: Path.GetTempPath().TrimEnd('\\'))).Message);
 
     [Fact]
     public void TreatsBlankContentAsNone()
     {
         var path = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.md");
-        Assert.Contains("Can't read", Assert.Throws<McpException>(() => _tools.CreatePageFromMarkdown("{section}", " ", inputPath: path)).Message);
+        Assert.Contains("Can't read", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", " ", inputPath: path)).Message);
     }
 
     [Theory]
@@ -345,7 +345,7 @@ public class OutputTests
     public void ReportsAMissingInputFile()
     {
         var path = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.md");
-        Assert.Contains("Can't read", Assert.Throws<McpException>(() => _tools.CreatePageFromMarkdown("{section}", inputPath: path)).Message);
+        Assert.Contains("Can't read", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", inputPath: path)).Message);
     }
 
     [Fact]
@@ -356,8 +356,11 @@ public class OutputTests
     }
 
     [Fact]
-    public void RejectsAnUnknownFormat() =>
+    public void RejectsAnUnknownFormat()
+    {
         Assert.Contains("format must be markdown or html", Assert.Throws<McpException>(() => _tools.GetPage("{page}", @"C:\work\page.pdf", format: "pdf")).Message);
+        Assert.Contains("format must be markdown or html", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", "x", "T", format: "pdf")).Message);
+    }
 
     [Theory]
     [InlineData(" ", 20, "query is empty")]
@@ -365,15 +368,21 @@ public class OutputTests
     public void RejectsBadSearches(string query, int maxResults, string error) =>
         Assert.Contains(error, Assert.Throws<McpException>(() => _tools.Search(query, maxResults)).Message);
 
-    [Fact]
-    public void ReadsNoFormatAsMarkdown() =>
-        Assert.Contains("Pass outputPath", Assert.Throws<McpException>(() => _tools.GetPage("{page}", format: null!)).Message);
+    [Theory]
+    [InlineData(@"C:\work\page.md", "html", "format=html doesn't match outputPath's .md extension")]
+    [InlineData(@"C:\work\page.HTML", "markdown", "format=markdown doesn't match outputPath's .html extension")]
+    [InlineData(@"C:\work\page.txt", "", "Pass format: markdown or html. Only a .md, .html, or .htm outputPath sets it.")]
+    public void RefusesAFormatTheOutputPathDoesntSet(string path, string format, string error)
+    {
+        Assert.Equal(error, Assert.Throws<McpException>(() => _tools.GetPage("{page}", path, format: format)).Message);
+        Assert.Equal(error, Assert.Throws<McpException>(() => _tools.GetPageByLink("onenote:https://x.test/S.one#P&section-id={A}&page-id={B}&end", path, format: format)).Message);
+    }
 
     [Fact]
-    public void NeedsATitleForHtmlWithoutOne() =>
-        Assert.Contains("No title", Assert.Throws<McpException>(() => _tools.CreatePage("{section}", contentHtml: "<p>x</p>")).Message);
+    public void NeedsAFormatForInlineContent() =>
+        Assert.Equal("Pass format: markdown or html", Assert.Throws<McpException>(() => _tools.GetPage("{page}", inline: true, format: null!)).Message);
 
     [Fact]
     public void RejectsPathAndInlineTogether() =>
-        Assert.Contains("not both", Assert.Throws<McpException>(() => _tools.GetPage("{page}", @"C:\work\page.md", inline: true)).Message);
+        Assert.Contains("not both", Assert.Throws<McpException>(() => _tools.GetPage("{page}", @"C:\work\page.md", inline: true, format: "markdown")).Message);
 }

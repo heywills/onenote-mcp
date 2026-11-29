@@ -21,23 +21,31 @@ internal static class MarkdownToOneNote
 
     public static string ToHtml(string markdown) => Markdown.ToHtml(markdown.TrimStart(ByteOrderMark), Pipeline);
 
+    /// <summary>The Markdown without a leading bare <c>#</c>, the untitled-page marker, which would otherwise make an empty heading.</summary>
+    public static string WithoutUntitledMarker(string markdown) => SplitTitle(markdown) is ("", var body) ? body : markdown;
+
     /// <summary>
-    /// Splits a leading level-1 heading (<c># Title</c> or setext) off the Markdown. Returns a null title when there isn't one.
+    /// Splits a leading level-1 heading (<c># Title</c> or setext) off the Markdown. Returns a null title when there isn't one, and an empty one for a bare <c>#</c>, an untitled page.
     /// </summary>
     /// <remarks>HTML comments and link reference definitions before the heading don't count, and stay in the body.</remarks>
     public static (string? Title, string Body) SplitTitle(string markdown)
     {
         markdown = markdown.TrimStart(ByteOrderMark);
         var first = Markdown.Parse(markdown, Pipeline).FirstOrDefault(b => b is not (HtmlBlock or LinkReferenceDefinitionGroup));
-        if (first is not HeadingBlock { Level: 1, Inline: { } inline } heading)
+        if (first is not HeadingBlock { Level: 1 } heading)
         {
             return (null, markdown);
         }
 
-        var title = PlainText(inline).Trim();
-        if (title.Length == 0)
+        // A bare "#" marks an untitled page. A heading of only an image or formatting isn't a title, and stays in the body.
+        var title = "";
+        if (heading.Inline is { FirstChild: not null } inline)
         {
-            return (null, markdown);
+            title = PlainText(inline).Trim();
+            if (title.Length == 0)
+            {
+                return (null, markdown);
+            }
         }
 
         // The body is what's before the heading plus what starts on the line after it. The span can stop before a closing "#".

@@ -29,8 +29,8 @@ internal static partial class PageMarkdown
     public static (string Markdown, IReadOnlyList<ImageRef> Images) Convert(string xml, Func<ImageRef, string>? imageMarkdown = null)
     {
         var root = XElement.Parse(xml);
-        var (title, styles, repeatedTitle) = Parts(root);
-        var writer = new Writer(styles, repeatedTitle, imageMarkdown ?? (img => $"[Image {img.Index}]"), PageTags.Definitions(root));
+        var (title, styles) = Parts(root);
+        var writer = new Writer(styles, imageMarkdown ?? (img => $"[Image {img.Index}]"), PageTags.Definitions(root));
         foreach (var outline in root.Descendants(One + "Outline"))
         {
             writer.NewOutline();
@@ -49,28 +49,24 @@ internal static partial class PageMarkdown
         return ($"{TitleLine(title)}\n\n{writer}".Trim(), writer.Images);
     }
 
-    /// <summary>The page's <c># Title</c> line.</summary>
-    internal static string TitleLine(string title) => $"# {EscapeClosingHashes(Escape(title))}";
+    /// <summary>The page's <c># Title</c> line. A bare <c>#</c> for an untitled page.</summary>
+    internal static string TitleLine(string title) => title.Length == 0 ? "#" : $"# {EscapeClosingHashes(Escape(title))}";
 
-    /// <summary>A page's title, its styles by index, and the first OE when it only repeats the title.</summary>
-    internal static (string Title, Dictionary<string, (string Name, bool Italic)> Styles, XElement? RepeatedTitle) Parts(XElement root)
+    /// <summary>A page's title, empty when it has none, and its styles by index.</summary>
+    /// <remarks>
+    /// - OneNote names an untitled page after its first line. That line stays in the body, so the page reads back untitled.
+    /// </remarks>
+    internal static (string Title, Dictionary<string, (string Name, bool Italic)> Styles) Parts(XElement root)
     {
-        var title = (string?)root.Attribute("name") ?? (string?)root.Attribute("ID") ?? "Untitled";
+        var titleText = root.Element(One + "Title")?.Descendants(One + "T").Select(t => t.Value);
+        var title = titleText is null || string.IsNullOrWhiteSpace(CleanText(string.Concat(titleText)))
+            ? ""
+            : (string?)root.Attribute("name") ?? (string?)root.Attribute("ID") ?? "Untitled";
         // The first def wins when an index repeats
         var styles = root.Elements(One + "QuickStyleDef").GroupBy(q => (string?)q.Attribute("index") ?? "").ToDictionary(
             g => g.Key,
             g => (Name: (string?)g.First().Attribute("name") ?? "", Italic: (string?)g.First().Attribute("italic") == "true"));
-
-        // Without a Title element, OneNote names the page after its first line, so that line repeats the name.
-        var repeatedTitle = root.Element(One + "Title") is null
-            ? root.Elements(One + "Outline").FirstOrDefault()?.Element(One + "OEChildren")?.Element(One + "OE")
-            : null;
-        if (repeatedTitle is not null && CleanText(string.Concat(repeatedTitle.Elements(One + "T").Select(t => t.Value))).Trim() != title.Trim())
-        {
-            repeatedTitle = null;
-        }
-
-        return (title, styles, repeatedTitle);
+        return (title, styles);
     }
 
     /// <summary>Markdown for an image saved as <c>image-N.extension</c> in <paramref name="folder"/>, next to the page file.</summary>
@@ -134,7 +130,7 @@ internal static partial class PageMarkdown
 
     /// <param name="tagDefinitions">The page's tags by index</param>
     private sealed class Writer(
-        Dictionary<string, (string Name, bool Italic)> styles, XElement? repeatedTitle, Func<ImageRef, string> imageMarkdown, Dictionary<string, Tag> tagDefinitions)
+        Dictionary<string, (string Name, bool Italic)> styles, Func<ImageRef, string> imageMarkdown, Dictionary<string, Tag> tagDefinitions)
     {
         private readonly List<string> _lines = [];
         private string _kind = "";
@@ -195,12 +191,12 @@ internal static partial class PageMarkdown
 
             var quote = quoteColumn is not null;
             var prefix = QuotePrefix(quoteColumn, indent);
-            var hasText = oe.Element(One + "T") is not null && oe != repeatedTitle;
+            var hasText = oe.Element(One + "T") is not null;
             var tags = PageTags.Markdown(PageTags.Of(oe, tagDefinitions));
             var marker = Marker(oe.Element(One + "List") ?? (IsTaskParagraph(styleName, hasText, tags.Box) ? TaskBullet : null), indent, prefix, number);
 
             // A list item with no text, such as a bullet holding only an image, still gets its marker line.
-            var listItem = marker is not null && oe != repeatedTitle;
+            var listItem = marker is not null;
             var childIndent = listItem ? indent + new string(' ', marker!.Length) : indent;
             if (listItem && !hasText)
             {

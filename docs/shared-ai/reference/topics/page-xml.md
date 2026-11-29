@@ -26,6 +26,7 @@ How OneNote stores content, and what it rewrites.
 ## Structure
 
 - A page without a `Title` element is named after its first line, so that line repeats the name. (probe)
+- So is a page whose `Title` has no text. `UpdatePageContent` without the `Title` leaves it in place, so a new page keeps its empty `Title`. (test: `CreatesAnUntitledPage`)
 - Schema order: `TagDef`s, then `QuickStyleDef`s, then the rest. QuickStyleDefs must sit together, before the content. (no live test)
 - An image is its own OE: `<one:Image format="png|jpg"><one:Size …/><one:Data>base64</one:Data></one:Image>`. An OE can hold a List and an Image. (test: `EditsAnOutlineWithAnImage`)
 - A table's header row is marked by `hasHeaderRow="true"`. Cell shading is `shadingColor` as `#RRGGBB`. (test: `RoundTripsHtmlThroughOneNote`)

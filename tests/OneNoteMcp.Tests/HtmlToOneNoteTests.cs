@@ -306,7 +306,16 @@ public class HtmlToOneNoteTests
     {
         Assert.Equal("My page", HtmlToOneNote.Title("<html><head><title> My page </title></head><body></body></html>"));
         Assert.Null(HtmlToOneNote.Title("<p>No title</p>"));
+        Assert.Equal("", HtmlToOneNote.Title("<html><head><title> </title></head><body></body></html>"));
+        Assert.Null(HtmlToOneNote.Title("<html><head></head><body><svg><title>icon</title></svg></body></html>"));
     }
+
+    [Theory]
+    [InlineData("<p><input type=\"checkbox\"></p>", true)]
+    [InlineData("<p> </p><!-- note -->", false)]
+    [InlineData("<body><style>p{color:red}</style><script>x()</script></body>", false)]
+    public void FindsContent(string html, bool expected) =>
+        Assert.Equal(expected, HtmlToOneNote.HasContent(html));
 
     [Fact]
     public void AddsNoOutlineForEmptyContent()

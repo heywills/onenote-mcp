@@ -17,6 +17,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     private const string GetPageDescription = """
         Save a page as Markdown or HTML to outputPath, with its images in a folder next to it, linked from the page: page.md or page.html gets page_images.
         Or return it with inline=true, where images carry callback IDs for onenote_get_image: listed as [Image N] in Markdown, data-callback-id in HTML.
+        Pass format, unless outputPath ends in .md, .html, or .htm.
         """;
 
     private const string ImagesDescription = """
@@ -26,9 +27,12 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         """;
 
     private const string FormatDescription = """
-        markdown (default) or html. HTML keeps what Markdown drops: colors, highlights, fonts, sizes, alignment, indents, cell shading, image sizes.
+        markdown or html. Required unless outputPath ends in .md, .html, or .htm, and must match it. HTML keeps what Markdown drops: colors, highlights, fonts, sizes, alignment, indents, cell shading, image sizes.
         onenote_create_page reads it back, with the title from <title>.
         """;
+
+    private const string InputFormatDescription = "markdown or html. Required unless inputPath ends in .md, .html, or .htm, and must match it.";
+    private const string InputFormatRule = "\nPass format, unless inputPath ends in .md, .html, or .htm.";
 
     private const int DefaultMaxResults = 20;
     private const string SearchDescription = """
@@ -97,16 +101,16 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description("The page ID, from onenote_list_pages or a search")] string pageId,
         [Description(OutputPathDescription)] string outputPath = "",
         [Description(InlineDescription)] bool inline = false,
-        [Description(FormatDescription)] string format = "markdown",
+        [Description(FormatDescription)] string format = "",
         [Description("Mark each outline so onenote_edit_page can apply your changes to the file. Needs outputPath.")] bool edit = false)
     {
-        var html = IsHtml(format);
         CheckPageOutput(outputPath, inline);
         if (edit && inline)
         {
             throw new McpException("edit=true saves a file for onenote_edit_page: pass outputPath, not inline=true");
         }
 
+        var html = IsHtml(format, outputPath, nameof(outputPath));
         return inline ? PageText(pageId, html) : SavePage(pageId, outputPath, html, edit);
     }
 
@@ -169,13 +173,32 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         return (extension, null);
     }
 
-    /// <summary>Whether <paramref name="format"/> asks for HTML. Checked before any OneNote call.</summary>
-    private static bool IsHtml(string? format) => (format ?? "").Trim().ToLowerInvariant() switch
+    /// <summary>Whether the content is HTML: from <paramref name="format"/>, or from <paramref name="path"/>'s extension when format is empty. Checked before any OneNote call.</summary>
+    /// <remarks>
+    /// - No default: a wrong guess costs a page read twice, or a page created from mangled content.
+    /// - A format that disagrees with the extension is refused: one of them is wrong.
+    /// </remarks>
+    /// <param name="pathName">The path parameter's name, for errors</param>
+    private static bool IsHtml(string? format, string? path, string pathName)
     {
-        "markdown" or "" => false,
-        "html" => true,
-        _ => throw new McpException($"format must be markdown or html, not \"{format}\""),
-    };
+        var extension = Path.GetExtension(path ?? "").ToLowerInvariant();
+        bool? fromPath = extension switch { ".md" => false, ".html" or ".htm" => true, _ => null };
+        format = (format ?? "").Trim().ToLowerInvariant();
+        if (format.Length == 0)
+        {
+            return fromPath ?? throw new McpException(string.IsNullOrWhiteSpace(path)
+                ? "Pass format: markdown or html"
+                : $"Pass format: markdown or html. Only a .md, .html, or .htm {pathName} sets it.");
+        }
+
+        var html = format switch
+        {
+            "markdown" => false,
+            "html" => true,
+            _ => throw new McpException($"format must be markdown or html, not \"{format}\""),
+        };
+        return fromPath is null || fromPath == html ? html : throw new McpException($"format={format} doesn't match {pathName}'s {extension} extension");
+    }
 
     private string PageText(string pageId, bool html)
     {
@@ -204,15 +227,16 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Get a page as Markdown or HTML from its OneNote "Copy link to page" link.
         Accepts the onenote: link, the https://.../_layouts/Doc.aspx web link, or both pasted together.
         The notebook must be open in OneNote desktop. Saves to outputPath with its images, like onenote_get_page, or returns it with inline=true. Either way, the result has the page ID for follow-up calls.
+        Pass format, unless outputPath ends in .md, .html, or .htm.
         """)]
     public string GetPageByLink(
         [Description("The link, or both links, from \"Copy link to page\"")] string link,
         [Description(OutputPathDescription)] string outputPath = "",
         [Description(InlineDescription)] bool inline = false,
-        [Description(FormatDescription)] string format = "markdown")
+        [Description(FormatDescription)] string format = "")
     {
-        var html = IsHtml(format);
         CheckPageOutput(outputPath, inline);
+        var html = IsHtml(format, outputPath, nameof(outputPath));
         var pageId = FindPageByLink(link);
         if (!inline)
         {
@@ -332,54 +356,53 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
 
     [McpServerTool(Name = "onenote_create_page", Destructive = false)]
     [Description("""
-        Create a new page in a section from HTML, such as a page onenote_get_page saved with format=html.
-        A top-level <div class="outline"> with left and top in points becomes a note container at that place. On such a page, add text inside a div: text outside them lands at OneNote's default spot, over the main text.
-        """)]
+        Create a new page in a section from Markdown or HTML, such as a page onenote_get_page saved.
+        Markdown: headings, paragraphs, nested bullet and numbered lists, pipe tables, fenced code, blockquotes, rules, bold, italic, strikethrough, inline code, links, and images.
+        HTML:
+        - Block: <p>, <div>, <br>, <h1>-<h6>, <ul>/<ol>/<li> (nested OK), <table>/<tr>/<th>/<td>, <pre>, <blockquote>, <hr>.
+        - Inline: <b>, <i>, <u>, <s>, <sup>, <sub>, <code>, <a href>, <img>, <span style>.
+        - Kept: colors, highlights, fonts, and sizes on spans; font, color, and text-align on paragraphs and headings; td background colors; img width and height in pt.
+        - A top-level <div class="outline"> with left and top in points becomes a note container at that place. On such a page, add text inside a div: text outside them lands at OneNote's default spot, over the main text.
+        """ + InputFormatRule + ImagesDescription)]
     public string CreatePage(
         [Description("The section ID")] string sectionId,
-        [Description("Page title. Empty to use the HTML's <title>.")] string title = "",
+        [Description("The page body. Required unless inputPath or title is given.")] string content = "",
         [Description("""
-            Optional HTML for the page body.
-            Block: <p>, <div>, <br>, <h1>-<h6>, <ul>/<ol>/<li> (nested OK), <table>/<tr>/<th>/<td>, <pre>, <blockquote>, <hr>.
-            Inline: <b>, <i>, <u>, <s>, <sup>, <sub>, <code>, <a href>, <img>, <span style>.
-            Kept: colors, highlights, fonts, and sizes on spans; font, color, and text-align on paragraphs and headings; td background colors; img width and height in pt.
-            """ + ImagesDescription)] string contentHtml = "",
-        [Description("Absolute path of an HTML file for the page body, instead of contentHtml")] string inputPath = "")
+            Page title. Empty to use the Markdown's leading "# " heading, which is then left out of the body, or the HTML's <title>. A given title leaves that heading in the body.
+            With neither, the page has no title, and OneNote lists it by its first line.
+            """)] string title = "",
+        [Description("Absolute path of a file for the page body, instead of content")] string inputPath = "",
+        [Description(InputFormatDescription)] string format = "")
     {
-        var html = Input(contentHtml, inputPath, nameof(contentHtml));
+        var body = Input(content, inputPath, nameof(content));
+        // A title-only page needs no format, but one given is still checked
+        var html = (!string.IsNullOrWhiteSpace(body) || !string.IsNullOrWhiteSpace(format)) && IsHtml(format, inputPath, nameof(inputPath));
         if (string.IsNullOrWhiteSpace(title))
         {
-            title = HtmlToOneNote.Title(html) ?? throw new McpException("No title: pass a title or give the HTML a <title>");
+            if (html)
+            {
+                title = HtmlToOneNote.Title(body) ?? "";
+            }
+            else
+            {
+                (var heading, body) = MarkdownToOneNote.SplitTitle(body);
+                title = heading ?? "";
+            }
         }
-
-        return CreatePageFromHtml(sectionId, title, html, ImageFolder(inputPath));
-    }
-
-    [McpServerTool(Name = "onenote_create_page_from_markdown", Destructive = false)]
-    [Description("""
-        Create a new page in a section from Markdown.
-        Supports headings, paragraphs, nested bullet and numbered lists, pipe tables, fenced code, blockquotes, rules, bold, italic, strikethrough, inline code, links, and images.
-        onenote_get_page reads the page back as Markdown, and a page it saved comes back with its images.
-        """ + ImagesDescription)]
-    public string CreatePageFromMarkdown(
-        [Description("The section ID")] string sectionId,
-        [Description("Page content as Markdown. Required unless inputPath is given.")] string markdown = "",
-        [Description("Page title. Empty to use the Markdown's leading \"# \" heading, which is then left out of the body. A given title leaves that heading in the body.")] string title = "",
-        [Description("Absolute path of a Markdown file, such as one onenote_get_page saved, instead of markdown")] string inputPath = "")
-    {
-        markdown = Input(markdown, inputPath, nameof(markdown));
-        if (string.IsNullOrWhiteSpace(markdown) && string.IsNullOrWhiteSpace(title))
+        else if (!html)
         {
-            throw new McpException("Pass markdown or inputPath");
+            body = MarkdownToOneNote.WithoutUntitledMarker(body);
         }
 
-        if (string.IsNullOrWhiteSpace(title))
+        // Checked after the title comes off, so "#" alone is refused too. As HTML, so a lone comment counts as empty.
+        var bodyHtml = html ? body : MarkdownToOneNote.ToHtml(body);
+        var empty = !HtmlToOneNote.HasContent(bodyHtml);
+        if (empty && string.IsNullOrWhiteSpace(title))
         {
-            (var heading, markdown) = MarkdownToOneNote.SplitTitle(markdown);
-            title = heading ?? throw new McpException("No title: pass a title or start the Markdown with a \"# \" heading");
+            throw new McpException("No content or title: pass content, a file with content, or a title");
         }
 
-        return CreatePageFromHtml(sectionId, title, MarkdownToOneNote.ToHtml(markdown), ImageFolder(inputPath), fromMarkdown: true);
+        return CreatePageFromHtml(sectionId, title, empty ? "" : bodyHtml, ImageFolder(inputPath), fromMarkdown: !html);
     }
 
     [McpServerTool(Name = "onenote_append_to_page", Destructive = false, Idempotent = false)]
@@ -387,19 +410,28 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Add content to the bottom of a page, keeping its ID.
         The content joins the end of the outline that reaches furthest down, which is re-sent as read. It goes in a new outline below instead when something else on the page reaches lower, when that outline holds something unsafe to re-send, such as an attached file, or when OneNote refuses it, such as when the page's last-modified time changed since the read.
         Placed outlines in HTML, such as margin notes, flatten into the content.
-        Markdown as onenote_create_page_from_markdown takes, without the title: a leading "# " heading stays a heading. HTML as onenote_create_page takes.
-        """ + ImagesDescription)]
+        Markdown or HTML as onenote_create_page takes, without the title: a leading "# " heading stays a heading, and a bare "#" is dropped.
+        """ + InputFormatRule + ImagesDescription)]
     public string AppendToPage(
         [Description("The page ID")] string pageId,
         [Description("The content to add. Required unless inputPath is given.")] string content = "",
         [Description("Absolute path of a file with the content, instead of content")] string inputPath = "",
-        [Description("markdown (default) or html")] string format = "markdown")
+        [Description(InputFormatDescription)] string format = "")
     {
-        var html = IsHtml(format);
         var body = Input(content, inputPath, nameof(content));
         if (string.IsNullOrWhiteSpace(body))
         {
             throw new McpException("Pass content or inputPath");
+        }
+
+        var html = IsHtml(format, inputPath, nameof(inputPath));
+        if (!html)
+        {
+            body = MarkdownToOneNote.WithoutUntitledMarker(body);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                throw new McpException("Pass content or inputPath");
+            }
         }
 
         var folder = ImageFolder(inputPath);
