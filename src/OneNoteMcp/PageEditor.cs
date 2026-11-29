@@ -16,11 +16,18 @@ public sealed record PageEdit(string Status, string PageId, string Title, bool T
 /// - Only changed outlines are sent. OneNote replaces an outline's paragraphs with the ones sent, by its ID, and keeps its place.
 /// - Before any change, every outline to change or delete must hash as it did when saved. The page's last-modified time can't catch API edits.
 /// - The update goes first, so a refused update changes nothing. Deletes follow.
+/// - A page's time can move with no content change, such as during a new page's first sync. So a stale-time refusal gets one retry, after the hashes check again.
 /// </remarks>
 public sealed partial class PageEditor(IOneNoteClient oneNote)
 {
+    private const uint StaleTime = 0x80042010;
+
     /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
-    public PageEdit Edit(string pageId, string text, Func<string, long, byte[]?>? loadImage)
+    public PageEdit Edit(string pageId, string text, Func<string, long, byte[]?>? loadImage) =>
+        EditOnce(pageId, text, loadImage, lastTry: false) ?? EditOnce(pageId, text, loadImage, lastTry: true)!;
+
+    /// <returns>Null when the update was refused for a stale time and <paramref name="lastTry"/> is false: nothing changed, so try again</returns>
+    private PageEdit? EditOnce(string pageId, string text, Func<string, long, byte[]?>? loadImage, bool lastTry)
     {
         var file = PageEditFile.Parse(text);
         if (file.PageId != pageId)
@@ -69,19 +76,21 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
         var images = (Embedded: 0, Linked: 0);
         var outlines = changes.Select(r => Rebuild(work, r, file.Html, loadImage, current[r.Id!], ref images)).ToList();
         var added = Add(work, page, file, loadImage, ref images);
-        var deleted = Apply(pageId, page, work, title, outlines, added, deletes.ToDictionary(id => id, id => Name(current[id])));
-        return new PageEdit("edited", pageId, file.Title is not null && title is not null ? file.Title : (string?)self.Attribute("name") ?? "", title is not null,
+        var deleted = Apply(pageId, page, work, title, outlines, added, deletes.ToDictionary(id => id, id => Name(current[id])), file, lastTry);
+        return deleted is null ? null : new PageEdit("edited", pageId, file.Title is not null && title is not null ? file.Title : (string?)self.Attribute("name") ?? "", title is not null,
             outlines.Count, added, deleted, kept.Count - changes.Count - emptied.Count, images.Embedded, images.Linked);
     }
 
     /// <summary>Sends the update, guarded by the page's last-modified time, then the deletes.</summary>
     /// <param name="deletes">The outlines and images to delete, with their names</param>
-    /// <returns>The names of what it deleted</returns>
+    /// <param name="lastTry">Let a stale-time refusal of the update through, instead of returning null</param>
+    /// <returns>The names of what it deleted, or null when the update was refused for a stale time</returns>
     /// <remarks>
     /// - The deletes reuse the read's time: API edits, such as the update, don't move it.
     /// - A failed delete leaves the update in place, so the error says what was done.
     /// </remarks>
-    private List<string> Apply(string pageId, XElement page, XElement work, XElement? title, List<XElement> outlines, int added, Dictionary<string, string> deletes)
+    private List<string>? Apply(string pageId, XElement page, XElement work, XElement? title, List<XElement> outlines, int added, Dictionary<string, string> deletes,
+        PageEditFile.Parsed file, bool lastTry)
     {
         var lastModified = PageAppender.LastModified(page);
         if (title is not null || outlines.Count > 0 || added > 0)
@@ -91,6 +100,10 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
             try
             {
                 oneNote.UpdatePageContent(update.ToString(SaveOptions.DisableFormatting), lastModified);
+            }
+            catch (McpException e) when (!lastTry && IsStale(e))
+            {
+                return null;
             }
             // Other errors, such as a dropped connection, may come after OneNote applied it
             catch (McpException e) when (!PageAppender.IsRefusal(e))
@@ -104,7 +117,7 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
         {
             try
             {
-                oneNote.DeletePageContent(pageId, id, lastModified);
+                lastModified = Delete(pageId, id, file, lastModified);
             }
             catch (McpException e)
             {
@@ -117,6 +130,30 @@ public sealed partial class PageEditor(IOneNoteClient oneNote)
 
         return deleted;
     }
+
+    /// <summary>Deletes an outline or image. A stale-time refusal gets one retry, if the object still hashes as saved.</summary>
+    /// <returns>The time to guard the next delete with</returns>
+    private DateTime Delete(string pageId, string id, PageEditFile.Parsed file, DateTime lastModified)
+    {
+        try
+        {
+            oneNote.DeletePageContent(pageId, id, lastModified);
+            return lastModified;
+        }
+        catch (McpException e) when (IsStale(e))
+        {
+            var page = XElement.Parse(oneNote.GetPageContent(pageId));
+            var time = PageAppender.LastModified(page);
+            if (Check(id, file, PageEditFile.Objects(page).ToDictionary(o => (string)o.Attribute("objectID")!), null, null, mustExist: false))
+            {
+                oneNote.DeletePageContent(pageId, id, time);
+            }
+
+            return time;
+        }
+    }
+
+    private static bool IsStale(McpException e) => e.InnerException is { } inner && (uint)inner.HResult == StaleTime;
 
     /// <summary>Refuses to change or delete an outline that changed in OneNote since the save, or that can't change.</summary>
     /// <param name="locked">Why the file says it can't change</param>
