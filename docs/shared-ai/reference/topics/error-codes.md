@@ -38,7 +38,7 @@ The HRESULTs OneNote's COM API returns, as `COMException.HResult`.
 
 OneNote shows these in its window, not through COM.
 
-- `0xE000089E bb8p1`: "can't sync your notes right now". Seen once on a section in a new personal-OneDrive notebook. It stayed stuck for good, even for pages typed by hand. Microsoft doesn't document it. (probe)
+- `0xE000089E bb8p1`: "can't sync your notes right now". Seen once on a section in a new personal-OneDrive notebook. It stayed stuck through retries, even for pages typed by hand. Microsoft doesn't document it. (probe)
 - `0xE0001474 31x4j`: "the server is busy". Cleared by a second Shift+F9. (probe)
 
 ## Refusals that change nothing
