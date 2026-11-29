@@ -110,16 +110,17 @@ public static partial class PageEditFile
     /// </remarks>
     public static string TextHash(string text) => Hash(string.Join('\n', text.Split('\n').Select(line => line.TrimEnd())));
 
-    /// <summary>A hash of an outline's or image's content as OneNote holds it: not its place, size, or selection.</summary>
+    /// <summary>A hash of an outline's or image's content as OneNote holds it: not its place, size, selection, or times.</summary>
     /// <remarks>
     /// - Not an image's recognized text either, which OneNote can add after the save. The file shows saved images without it.
+    /// - Not <c>lastModifiedTime</c>: OneNote moves it on an image's paragraph and outline soon after a page is created, with no content change.
     /// </remarks>
     public static string ContentHash(XElement e)
     {
         var copy = new XElement(e);
         copy.Elements().Where(c => c.Name == One + "Position" || c.Name == One + "Size").Remove();
         copy.Descendants(One + "OCRData").Remove();
-        copy.DescendantsAndSelf().Attributes("selected").Remove();
+        copy.DescendantsAndSelf().Attributes().Where(a => a.Name.LocalName is "selected" or "lastModifiedTime").Remove();
         return Hash(copy.ToString(SaveOptions.DisableFormatting));
     }
 

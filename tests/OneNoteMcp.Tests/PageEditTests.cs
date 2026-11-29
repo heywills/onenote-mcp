@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
@@ -191,6 +192,19 @@ public sealed class PageEditTests : IDisposable
         Assert.Equal(("title", "New plan"), (title.Attribute("objectID")!.Value, title.Element(One + "T")!.Value));
     }
 
+    /// <summary>OneNote moves an image paragraph's and outline's times soon after a page is created.</summary>
+    [Fact]
+    public void EditsAnOutlineWhoseTimesMovedSinceTheSave()
+    {
+        _page = _page.Replace("<one:Outline objectID=\"main\">", "<one:Outline objectID=\"main\" lastModifiedTime=\"2026-11-28T06:02:35.000Z\">")
+            .Replace("<one:OE objectID=\"m1\">", "<one:OE objectID=\"m1\" lastModifiedTime=\"2026-11-28T06:02:35.000Z\">");
+        var path = Save();
+        _page = _page.Replace("06:02:35", "06:02:36");
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        Assert.Equal(1, Edit(path).GetProperty("changed").GetInt32());
+    }
+
     [Fact]
     public void RefusesAnOutlineChangedInOneNoteSinceTheSave()
     {
@@ -316,6 +330,124 @@ public sealed class PageEditTests : IDisposable
         Assert.Equal(1, Edit(path).GetProperty("changed").GetInt32());
     }
 
+    private static McpException Stale() =>
+        new("The page changed since it was read (0x80042010)", new System.Runtime.InteropServices.COMException("x", unchecked((int)0x80042010)));
+
+    /// <summary>The page's time moves with no content change, as during a new page's first sync.</summary>
+    private void MoveTheTime() => _page = _page.Replace("06:02:35", "06:02:40");
+
+    [Fact]
+    public void RetriesAnUpdateRefusedForAStaleTime()
+    {
+        _oneNote.Update = _ =>
+        {
+            if (_oneNote.Updated.Count == 1)
+            {
+                MoveTheTime();
+                throw Stale();
+            }
+        };
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        Assert.Equal(1, Edit(path).GetProperty("changed").GetInt32());
+        Assert.Equal([new DateTime(2026, 11, 28, 6, 2, 35, DateTimeKind.Utc), new DateTime(2026, 11, 28, 6, 2, 40, DateTimeKind.Utc)], _oneNote.UpdateTimes);
+    }
+
+    [Fact]
+    public void RetriesAStaleUpdateOnlyOnce()
+    {
+        _oneNote.Update = _ => throw Stale();
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        Assert.Equal("The page changed since it was read (0x80042010)", Refusal(path));
+        Assert.Equal(2, _oneNote.Updated.Count);
+    }
+
+    [Fact]
+    public void DoesntRetryAStaleUpdateWhenTheOutlineChanged()
+    {
+        _oneNote.Update = _ =>
+        {
+            _page = _page.Replace("Main text", "Changed in OneNote");
+            throw Stale();
+        };
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed"));
+
+        Assert.StartsWith("Can't change or delete the outline starting \"Changed in OneNote\": it changed in OneNote", Refusal(path));
+        Assert.Single(_oneNote.Updated);
+    }
+
+    [Fact]
+    public void RetriesADeleteRefusedForAStaleTime()
+    {
+        _oneNote.ContentDelete = _ =>
+        {
+            if (_oneNote.DeletedContent.Count == 1)
+            {
+                MoveTheTime();
+                throw Stale();
+            }
+        };
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "Main text changed").Replace("Margin note", ""));
+
+        var result = Edit(path);
+
+        Assert.Equal((1, 1), (result.GetProperty("changed").GetInt32(), result.GetProperty("deleted").GetArrayLength()));
+        Assert.Equal(["note", "note"], _oneNote.DeletedContent);
+    }
+
+    [Fact]
+    public void DoesntRetryAStaleDeleteWhenTheOutlineChanged()
+    {
+        _oneNote.ContentDelete = _ =>
+        {
+            _page = _page.Replace("Margin note", "Changed in OneNote");
+            throw Stale();
+        };
+        var path = Save();
+        Change(path, t => t.Replace("Margin note", ""));
+
+        Assert.StartsWith("Part of the edit was applied (changed 0, added 0, renamed no, deleted none). Didn't delete the outline starting \"Margin note\" or anything after it: Can't change or delete the outline starting \"Changed in OneNote\"", Refusal(path));
+        Assert.Single(_oneNote.DeletedContent);
+    }
+
+    /// <summary>The user types in a later outline to delete, which moves the page's time.</summary>
+    [Fact]
+    public void ChecksEveryDeleteLeftBeforeRetryingAStaleOne()
+    {
+        _oneNote.ContentDelete = _ =>
+        {
+            _page = _page.Replace("Margin note", "Typed in OneNote");
+            MoveTheTime();
+            throw Stale();
+        };
+        var path = Save();
+        Change(path, t => t.Replace("Main text", "").Replace("Margin note", ""));
+
+        Assert.StartsWith("Part of the edit was applied (changed 0, added 0, renamed no, deleted none). Didn't delete the outline starting \"Main text\" or anything after it: Can't change or delete the outline starting \"Typed in OneNote\"", Refusal(path));
+        Assert.Equal(["main"], _oneNote.DeletedContent);
+    }
+
+    [Fact]
+    public void DoesntReportAnOutlineDeletedInOneNote()
+    {
+        _oneNote.ContentDelete = _ =>
+        {
+            _page = Regex.Replace(_page, "<one:Outline objectID=\"note\">.*?</one:Outline>", "", RegexOptions.Singleline);
+            MoveTheTime();
+            throw Stale();
+        };
+        var path = Save();
+        Change(path, t => t.Replace("Margin note", ""));
+
+        Assert.Equal(0, Edit(path).GetProperty("deleted").GetArrayLength());
+        Assert.Equal(["note"], _oneNote.DeletedContent);
+    }
+
     [Fact]
     public void SaysAnEditMayHaveBeenAppliedWhenTheConnectionDrops()
     {
@@ -410,7 +542,7 @@ public sealed class PageEditTests : IDisposable
         Change(path, t => t.Replace("Main text", "Main text changed").Replace("Margin note", ""));
 
         Assert.Equal(
-            "Part of the edit was applied (changed 1, added 0, renamed no, deleted none). Deleting the outline starting \"Margin note\" failed: Object not found. Save the page again before another edit.",
+            "Part of the edit was applied (changed 1, added 0, renamed no, deleted none). Didn't delete the outline starting \"Margin note\" or anything after it: Object not found. Save the page again before another edit.",
             Refusal(path));
         Assert.Single(_oneNote.Updated);
     }

@@ -3,7 +3,9 @@
 ## API edits don't move it
 
 - `UpdatePageContent` never changes the page's `lastModifiedTime`, in the page XML or the hierarchy. (probe: edits, then reads for 75 seconds)
-- Unverified: which edits do move it. Probably typing in OneNote, and sync.
+- OneNote moves a new page's time by itself, about half a second after the API creates it, with no content change. Seen on 18 of 30 new pages in the OneDrive test notebook. (probe)
+- On a new page with an image, it also moves `lastModifiedTime` on the image's OE and its outline within half a second. Seen on 3 of 30. (probe)
+- Unverified: which other edits move it. Probably typing in OneNote, and sync.
 
 ## The expected-time guard
 
