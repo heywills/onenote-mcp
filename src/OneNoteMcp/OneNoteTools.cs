@@ -463,7 +463,7 @@ public sealed class OneNoteTools(IOneNoteClient oneNote)
     public string CreateNotebook(
         [Description("""
             The notebook's folder, ending in its name: an https:// OneDrive or SharePoint URL, or an absolute local path.
-            OneNote's own locations: https://contoso-my.sharepoint.com/personal/me/Documents/OneNote/Work in OneDrive, and https://contoso.sharepoint.com/sites/Team/SiteAssets/Team Notebook on a team site. onenote_list_notebooks shows where open notebooks are.
+            OneNote's own locations: https://contoso-my.sharepoint.com/personal/me/Documents/OneNote/Work in a work OneDrive, https://d.docs.live.net/<id>/Documents/Work in a personal OneDrive, and https://contoso.sharepoint.com/sites/Team/SiteAssets/Team Notebook on a team site. onenote_list_notebooks shows where open notebooks are.
             A local folder must be new, empty, or a notebook, and not one OneDrive syncs, such as a SharePoint library.
             """)] string path)
     {

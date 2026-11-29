@@ -9,7 +9,9 @@
 
 - `OpenHierarchy(folderPath, "", out id, cftNotebook)` opens the notebook at that path, or creates it. A OneDrive or SharePoint URL works. (every live test)
 - A local folder path also works, and the new notebook gets its own Deleted Pages. (probe)
-- OneNote's own notebooks sit in `https://<tenant>-my.sharepoint.com/personal/<user>/Documents/OneNote/<name>/` in OneDrive, and `https://<tenant>.sharepoint.com/sites/<site>/SiteAssets/<name>/` on a team site. (probe: `GetHierarchy` notebook paths)
+- OneNote's own notebooks sit in `https://<tenant>-my.sharepoint.com/personal/<user>/Documents/OneNote/<name>/` in a work OneDrive, `https://d.docs.live.net/<id>/Documents/<name>/` in a personal OneDrive, and `https://<tenant>.sharepoint.com/sites/<site>/SiteAssets/<name>/` on a team site. (probe: `GetHierarchy` notebook paths)
+- A notebook created on a personal OneDrive syncs, with sections and pages added at once. One first sync left a section stuck for good (`0xE000089E`), and three retries didn't repeat it. (probe)
+- A notebook's ID changed once while it was open, during sync tests. Its section and page IDs stayed. Cause unknown. (probe)
 - An open notebook's path, with a trailing slash or other case, returns its ID. (probe)
 - Any folder becomes a notebook, even one with other files. A missing parent folder is created. A relative path fails with `0x80042006`. (probe)
 - A new local notebook's folder stays empty until a section is added. Then it has a `.onetoc2` file. (probe; test: `CreatesAndClosesNotebooks` checks the `.onetoc2` after a section)

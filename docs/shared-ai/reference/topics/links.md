@@ -19,3 +19,4 @@ Facts:
 
 - A link to a page in the same notebook, written as `onenote:https://…/S.one#P&section-id={…}&page-id={…}&end`, is stored in a relative form: `onenote:#P%20…&section-id=%7B…%7D&page-id=%7B…%7D&end&base-path=https://…/S.one`. (test: `FollowsAPageLinkReadFromAPage`)
 - A `\\server\share` link is stored as `file://server/share`. (test: `RoundTripsMarkdownThroughOneNote`)
+- `UpdatePageContent` links plain-text URLs and Windows paths, even in code font, as OneNote's editor does. A path link stops at the first space: `\\server\my share` links `\\server\my`. `&#92;` entities, split spans, and an `<a>` without `href` don't stop it. Only an invisible character, such as a word joiner, does. (probe)
