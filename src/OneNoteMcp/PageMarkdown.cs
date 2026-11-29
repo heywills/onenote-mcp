@@ -715,7 +715,8 @@ public static partial class PageMarkdown
     /// <summary>Removes links OneNote added itself around code-font text, so the code span stays whole.</summary>
     /// <remarks>
     /// - OneNote links every URL and Windows path on write, even in code font: <c>\\server\my share</c> gets a link around <c>\\server\my</c>.
-    /// - Such a link's target spells its text, maybe with <c>file</c> in front, so their letters and digits match.
+    /// - Such a link's text is a URL or an absolute path, and its target spells that text, maybe with <c>file</c> in front, so their letters and digits match.
+    /// - A link the user made on other text, such as a relative path, stays: OneNote wouldn't link it again.
     /// - Writing the page again links the text again.
     /// </remarks>
     /// <param name="paragraphCode">The whole paragraph is code font</param>
@@ -732,6 +733,12 @@ public static partial class PageMarkdown
 
     private static bool IsAutolink(string href, string text)
     {
+        // Only text OneNote links by itself: a URL with a scheme, a \\ path, or a drive path
+        if (!LinkableText().IsMatch(text.Trim()))
+        {
+            return false;
+        }
+
         var target = LettersAndDigits(Uri.UnescapeDataString(href));
         var shown = LettersAndDigits(text);
         return shown.Length > 0 && (target == shown || target == "file" + shown);
@@ -1043,6 +1050,10 @@ public static partial class PageMarkdown
     /// <summary>A URL a CommonMark autolink can hold: a scheme, and no spaces, angle brackets, or backslashes.</summary>
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\\]*$")]
     private static partial Regex AutolinkUrl();
+
+    /// <summary>Text OneNote links by itself: a URL with a scheme, a <c>\\</c> path, or a drive path.</summary>
+    [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9+.-]{1,31}:|\\\\|[A-Za-z]:\\)")]
+    private static partial Regex LinkableText();
 
     /// <summary>A OneNote link stored relative to its section: the fragment, then the base path.</summary>
     [GeneratedRegex(@"^onenote:#(.*?)&base-path=(.+)$")]

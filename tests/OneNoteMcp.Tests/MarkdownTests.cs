@@ -421,6 +421,12 @@ public class MarkdownTests
         Assert.Equal("# P\n\n[`config.yaml`](https://x.test/repo/config.yaml)", Read(
             """<one:OE><one:T><![CDATA[<a href="https://x.test/repo/config.yaml"><span style='font-family:Consolas'>config.yaml</span></a>]]></one:T></one:OE>"""));
 
+        // A link the user made on text OneNote wouldn't link again
+        Assert.Equal("# P\n\n[`docs/setup.md`](docs/setup.md)", Read(
+            """<one:OE><one:T><![CDATA[<a href="docs/setup.md"><span style='font-family:Consolas'>docs/setup.md</span></a>]]></one:T></one:OE>"""));
+        Assert.Equal("# P\n\n[`server/share`](file://server/share)", Read(
+            """<one:OE><one:T><![CDATA[<a href="file://server/share"><span style='font-family:Consolas'>server/share</span></a>]]></one:T></one:OE>"""));
+
         // Not code font
         Assert.Equal("# P\n\n[\\\\\\\\server\\\\my](file://server/my) share", Read(
             """<one:OE><one:T><![CDATA[<a href="file://server/my">\\server\my</a> share]]></one:T></one:OE>"""));
