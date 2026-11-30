@@ -7,7 +7,7 @@ using static OneNoteMcp.Hierarchy;
 namespace OneNoteMcp;
 
 /// <summary>
-/// Converts OneNote page XML to an HTML document that keeps what Markdown can't: colors, highlights, fonts, alignment, indents, cell shading, and image sizes.
+/// Converts OneNote page XML to an HTML document that keeps what Markdown can't: colors, highlights, fonts, alignment, spacing, indents, cell shading, and image sizes.
 /// </summary>
 /// <remarks>
 /// - OneNote stores text as HTML, so inline formatting passes through as OneNote wrote it.
@@ -244,19 +244,32 @@ internal static class PageHtml
 
         private static string Text(XElement oe) => SafeHtml.Inline(string.Concat(oe.Elements(One + "T").Select(t => t.Value)));
 
-        /// <summary>The OE's font, color, and alignment, as a <c>style</c> attribute.</summary>
+        /// <summary>The OE's font, color, alignment, and spacing, as a <c>style</c> attribute.</summary>
         private static string Style(XElement oe)
         {
             var style = (string?)oe.Attribute("style");
-            var css = Css.Paragraph(style);
+            var declarations = new List<string>();
+            if (Css.Paragraph(style) is { Length: > 0 } css)
+            {
+                declarations.Add(css);
+            }
+
             // OneNote often copies the alignment into the style
             var alignment = (Css.Value(style, "text-align") ?? (string?)oe.Attribute("alignment"))?.ToLowerInvariant();
             if (alignment is "center" or "right")
             {
-                css = css.Length > 0 ? $"{css};text-align:{alignment}" : $"text-align:{alignment}";
+                declarations.Add($"text-align:{alignment}");
             }
 
-            return css.Length > 0 ? $" style=\"{Encode(css)}\"" : "";
+            foreach (var (attribute, property) in new[] { ("spaceBefore", "margin-top"), ("spaceAfter", "margin-bottom") })
+            {
+                if (double.TryParse((string?)oe.Attribute(attribute), NumberStyles.Float, CultureInfo.InvariantCulture, out var points) && points > 0)
+                {
+                    declarations.Add($"{property}:{points.ToString("0.##", CultureInfo.InvariantCulture)}pt");
+                }
+            }
+
+            return declarations.Count > 0 ? $" style=\"{Encode(string.Join(";", declarations))}\"" : "";
         }
 
         /// <param name="indent">Wrap child OEs in an indent, as OneNote shows them. List items nest them instead.</param>

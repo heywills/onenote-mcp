@@ -185,6 +185,24 @@ public class HtmlToOneNoteTests
         Assert.Empty(page.Descendants(One + "OE").Attributes("spaceAfter"));
     }
 
+    [Theory]
+    [InlineData("Street  \nCity\n\nNext", new[] { "City", "Next" })]
+    [InlineData("- a\n- b\n\n1. c\n2. d", new[] { "b", "d" })]
+    [InlineData("- a\n- b\n\n> - c", new[] { "b", "c" })]
+    [InlineData("- [ ] a long task\n- [ ] b", new[] { "a long task", "b" })]
+    public void SpacesMarkdownBlocks(string markdown, string[] spaced) =>
+        Assert.Equal(spaced, Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true).Descendants(One + "OE")
+            .Where(o => (string?)o.Attribute("spaceAfter") == "12.0").Select(o => o.Element(One + "T")!.Value));
+
+    [Fact]
+    public void ReadsMarginsAsSpacing()
+    {
+        var page = Convert("<p style=\"margin-top:6pt;margin-bottom:12pt\">a</p><ul><li style=\"margin-bottom:12pt\">b</li></ul><h2 style=\"margin-bottom:1em\">c</h2><p style=\"margin-bottom:500pt\">d</p>");
+
+        Assert.Equal(["6.0 12.0", " 12.0", " ", " "], page.Descendants(One + "OE")
+            .Select(o => $"{(string?)o.Attribute("spaceBefore")} {(string?)o.Attribute("spaceAfter")}"));
+    }
+
     [Fact]
     public void ReusesPageStylesAndTakesFreeIndexes()
     {
