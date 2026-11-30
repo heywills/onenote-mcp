@@ -10,8 +10,10 @@ internal sealed record SectionInfo(string Id, string Name, string? Path, IReadOn
 internal sealed record SectionGroupInfo(
     string Id, string Name, IReadOnlyList<SectionInfo> Sections, IReadOnlyList<SectionGroupInfo> SectionGroups);
 
+/// <param name="Name">The name OneNote shows, from <see cref="Hierarchy.DisplayName"/></param>
+/// <param name="FolderName">The notebook's folder name</param>
 internal sealed record NotebookInfo(
-    string Id, string Name, string? Path, string? LastModified,
+    string Id, string Name, string FolderName, string? Path, string? LastModified,
     IReadOnlyList<SectionInfo> Sections, IReadOnlyList<SectionGroupInfo> SectionGroups);
 
 /// <summary>A page that matches a search.</summary>
@@ -27,8 +29,15 @@ internal static partial class Hierarchy
 
     public static IReadOnlyList<NotebookInfo> ParseNotebooks(string xml) =>
         AsNotebooks(XElement.Parse(xml)).Elements(One + "Notebook").Select(nb => new NotebookInfo(
-            Attr(nb, "ID"), Attr(nb, "name"), (string?)nb.Attribute("path"), (string?)nb.Attribute("lastModifiedTime"),
+            Attr(nb, "ID"), DisplayName(nb), Attr(nb, "name"), (string?)nb.Attribute("path"), (string?)nb.Attribute("lastModifiedTime"),
             ParseSections(nb), ParseSectionGroups(nb))).ToList();
+
+    /// <summary>The name OneNote shows for a notebook: its <c>nickname</c>, or its folder <c>name</c> when it has none.</summary>
+    /// <remarks>
+    /// - Renaming a notebook in OneNote changes only <c>nickname</c>.
+    /// </remarks>
+    public static string DisplayName(XElement notebook) =>
+        (string?)notebook.Attribute("nickname") is { Length: > 0 } nickname ? nickname : Attr(notebook, "name");
 
     /// <summary>The pages in hierarchy or <c>FindPages</c> XML, without those in Deleted Pages or the recycle bin.</summary>
     /// <remarks>
@@ -38,7 +47,7 @@ internal static partial class Hierarchy
         AsNotebooks(XElement.Parse(xml)).Elements(One + "Notebook")
             .SelectMany(nb => nb.Descendants(One + "Section").Where(sec => !IsDeleted(sec)).SelectMany(sec => sec.Elements(One + "Page")
                 .Where(p => !IsTrue(p, "isInRecycleBin"))
-                .Select(p => new SearchResult(Attr(p, "ID"), Attr(p, "name"), Attr(nb, "name"), Attr(sec, "name"), Attr(p, "lastModifiedTime")))))
+                .Select(p => new SearchResult(Attr(p, "ID"), Attr(p, "name"), DisplayName(nb), Attr(sec, "name"), Attr(p, "lastModifiedTime")))))
             .ToList();
 
     /// <summary>

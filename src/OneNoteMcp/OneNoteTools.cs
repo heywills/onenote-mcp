@@ -57,10 +57,10 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     // Navigation
 
     [McpServerTool(Name = "onenote_list_notebooks", ReadOnly = true)]
-    [Description("List all open notebooks with their IDs, names, paths, and last modified times.")]
+    [Description("List all open notebooks with their IDs, names, folder names, paths, and last modified times. name is what OneNote shows, and can differ from folder_name. Match a notebook the user names against both.")]
     public string ListNotebooks() =>
         ToJson(ParseNotebooks(oneNote.GetHierarchy("", HierarchyScope.hsNotebooks))
-            .Select(nb => new { nb.Id, nb.Name, nb.Path, nb.LastModified }));
+            .Select(nb => new { nb.Id, nb.Name, nb.FolderName, nb.Path, nb.LastModified }));
 
     [McpServerTool(Name = "onenote_list_sections", ReadOnly = true)]
     [Description("List all sections in a notebook, including sections inside section groups.")]
@@ -89,7 +89,8 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         {
             nb.Id,
             nb.Name,
-            Sections = nb.Sections.Select(SectionTree),
+            nb.FolderName,
+            Sections =nb.Sections.Select(SectionTree),
             SectionGroups = nb.SectionGroups.Select(GroupTree),
         }));
 
@@ -500,7 +501,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
             """)] string path)
     {
         var notebook = new Notebooks(oneNote).Open(path);
-        return ToJson(new { notebook.Status, NotebookId = notebook.Id, notebook.Name, notebook.Path });
+        return ToJson(new { notebook.Status, NotebookId = notebook.Id, notebook.Name, notebook.FolderName, notebook.Path });
     }
 
     [McpServerTool(Name = "onenote_close_notebook", Destructive = false, Idempotent = false)]
@@ -508,7 +509,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     public string CloseNotebook([Description("The notebook ID, from onenote_list_notebooks")] string notebookId)
     {
         var notebook = new Notebooks(oneNote).Close(Required(notebookId, nameof(notebookId)));
-        return ToJson(new { notebook.Status, notebook.Name, notebook.Path });
+        return ToJson(new { notebook.Status, notebook.Name, notebook.FolderName, notebook.Path });
     }
 
     [McpServerTool(Name = "onenote_create_section", Destructive = false, Idempotent = false)]
@@ -733,9 +734,10 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     {
         try
         {
-            return XElement.Parse(oneNote.GetHierarchy("", HierarchyScope.hsSections)).Descendants()
+            var notebook = XElement.Parse(oneNote.GetHierarchy("", HierarchyScope.hsSections)).Descendants()
                 .FirstOrDefault(e => string.Equals((string?)e.Attribute("ID"), scopeId, StringComparison.OrdinalIgnoreCase) && e.Name != One + "Notebook")?
-                .Ancestors(One + "Notebook").FirstOrDefault()?.Attribute("name")?.Value;
+                .Ancestors(One + "Notebook").FirstOrDefault();
+            return notebook is null ? null : DisplayName(notebook);
         }
         catch (McpException)
         {

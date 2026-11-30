@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Xml.Linq;
+using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
@@ -663,8 +664,16 @@ public class LiveTests : IClassFixture<LiveNotebook>
             var created = JsonDocument.Parse(_tools.CreateNotebook(path)).RootElement;
             id = created.GetProperty("notebook_id").GetString()!;
             Assert.Equal("created", created.GetProperty("status").GetString());
-            Assert.Equal("Live notebook", created.GetProperty("name").GetString());
-            Assert.Equal("already open", JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement.GetProperty("status").GetString());
+            Assert.Equal(("Live notebook", "Live notebook"), (created.GetProperty("name").GetString(), created.GetProperty("folder_name").GetString()));
+
+            // Renaming in OneNote changes the nickname, not the folder name
+            var self = XElement.Parse(_client.GetHierarchy(id, HierarchyScope.hsSelf));
+            self.SetAttributeValue("nickname", "Renamed notebook");
+            _client.UpdateHierarchy(self.ToString());
+            var listed = JsonDocument.Parse(_tools.ListNotebooks()).RootElement.EnumerateArray().Single(nb => nb.GetProperty("id").GetString() == id);
+            Assert.Equal(("Renamed notebook", "Live notebook"), (listed.GetProperty("name").GetString(), listed.GetProperty("folder_name").GetString()));
+
+            Assert.Equal("already open",JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement.GetProperty("status").GetString());
             _tools.CreateSection(id, "Kept");
             Assert.NotEmpty(Directory.EnumerateFiles(path, "*.onetoc2"));
 

@@ -8,7 +8,8 @@ namespace OneNoteMcp;
 
 /// <summary>A notebook created, opened, or closed.</summary>
 /// <param name="Status">created, opened, already open, or created or opened</param>
-internal sealed record NotebookResult(string Id, string Name, string Path, string Status);
+/// <param name="Name">The name OneNote shows</param>
+internal sealed record NotebookResult(string Id, string Name, string FolderName, string Path, string Status);
 
 /// <summary>
 /// Creates or opens notebooks, and closes them.
@@ -38,7 +39,7 @@ internal sealed partial class Notebooks(IOneNoteClient oneNote)
         }
 
         var notebook = XElement.Parse(oneNote.GetHierarchy(id, HierarchyScope.hsSelf));
-        return new NotebookResult(id, Attr(notebook, "name"), Attr(notebook, "path"), status);
+        return new NotebookResult(id, DisplayName(notebook), Attr(notebook, "name"), Attr(notebook, "path"), status);
     }
 
     public NotebookResult Close(string id)
@@ -50,7 +51,7 @@ internal sealed partial class Notebooks(IOneNoteClient oneNote)
         }
 
         oneNote.CloseNotebook(id);
-        return new NotebookResult(id, Attr(notebook, "name"), Attr(notebook, "path"), "closed");
+        return new NotebookResult(id, DisplayName(notebook), Attr(notebook, "name"), Attr(notebook, "path"), "closed");
     }
 
     /// <returns>The checked path, and whether it's a web URL</returns>
