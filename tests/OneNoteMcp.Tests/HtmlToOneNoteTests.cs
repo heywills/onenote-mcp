@@ -195,6 +195,29 @@ public class HtmlToOneNoteTests
             .Where(o => (string?)o.Attribute("spaceAfter") == "12.0").Select(o => o.Element(One + "T")!.Value));
 
     [Fact]
+    public void KeepsInlineHtmlSpacingInMarkdown() =>
+        Assert.Equal("24.0", (string?)Convert(MarkdownToOneNote.ToHtml("<p style=\"margin-bottom:24pt\">x</p>\n\nNext"), fromMarkdown: true)
+            .Descendants(One + "OE").First().Attribute("spaceAfter"));
+
+    [Fact]
+    public void NestsAListUnderAQuotedHeadingOnlyInTheQuote()
+    {
+        var page = Convert(MarkdownToOneNote.ToHtml("> ## Quoted\n\n- a\n\n> ## Also quoted\n>\n> - b"), fromMarkdown: true);
+
+        var top = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").Select(o => o.Element(One + "T")!.Value);
+        Assert.Equal(["Quoted", "a", "Also quoted"], top);
+    }
+
+    [Fact]
+    public void ReadsCodeAndTableMarginsAsSpacing()
+    {
+        var page = Convert("<pre style=\"margin-bottom:12pt\">a\nb</pre><table style=\"margin-bottom:12pt\"><tr><td>c</td></tr></table>");
+
+        var oes = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").ToList();
+        Assert.Equal([null, "12.0", "12.0"], oes.Select(o => (string?)o.Attribute("spaceAfter")));
+    }
+
+    [Fact]
     public void ReadsMarginsAsSpacing()
     {
         var page = Convert("<p style=\"margin-top:6pt;margin-bottom:12pt\">a</p><ul><li style=\"margin-bottom:12pt\">b</li></ul><h2 style=\"margin-bottom:1em\">c</h2><p style=\"margin-bottom:500pt\">d</p>");

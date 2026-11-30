@@ -298,6 +298,9 @@ internal static partial class HtmlToOneNote
         /// <summary>OEs that continue onto the next one, with no space between: a paragraph's lines split at hard breaks</summary>
         private readonly HashSet<XElement> _joined = [];
 
+        /// <summary>Headings inside a quote, which hold no quote style of their own</summary>
+        private readonly HashSet<XElement> _quotedHeadings = [];
+
         /// <summary>Per parent OEChildren: whether its next numbered list uses <c>##)</c>.</summary>
         /// <remarks>
         /// - OneNote continues numbering across sibling lists with the same format, even with paragraphs between them. Alternating formats restarts each list at 1.
@@ -519,6 +522,11 @@ internal static partial class HtmlToOneNote
                     var heading = Oe(parent, InlineHtml(e.ChildNodes, imageLinked: CountLink), style: StyleIndex(e.LocalName));
                     ParagraphFormat(heading, e);
                     AddTags(heading, headingTags);
+                    if (_inQuote)
+                    {
+                        _quotedHeadings.Add(heading);
+                    }
+
                     break;
                 case "blockquote":
                     Quote(e, parent);
@@ -590,9 +598,6 @@ internal static partial class HtmlToOneNote
         }
 
         /// <summary>Copies a block element's font, color, alignment, and spacing to its OE.</summary>
-        /// <remarks>
-        /// - Spacing comes from <c>margin-top</c> and <c>margin-bottom</c> in points, as onenote_get_page's HTML writes it. Up to 100 pt: more is a layout, not paragraph spacing.
-        /// </remarks>
         private static void ParagraphFormat(XElement oe, IElement e)
         {
             var style = e.GetAttribute("style");
@@ -601,19 +606,28 @@ internal static partial class HtmlToOneNote
                 oe.SetAttributeValue("style", css);
             }
 
-            foreach (var (property, attribute) in new[] { ("margin-top", "spaceBefore"), ("margin-bottom", "spaceAfter") })
-            {
-                if (ParsePoints(Css.Value(style, property)) is double points and > 0 and <= 100 && oe.Attribute(attribute) is null)
-                {
-                    oe.SetAttributeValue(attribute, points.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture));
-                }
-            }
+            Spacing(oe, style);
 
             // An inner paragraph's alignment wins over its container's
             var alignment = Css.Value(style, "text-align")?.ToLowerInvariant();
             if (alignment is "center" or "right" or "left" && oe.Attribute("alignment") is null)
             {
                 oe.SetAttributeValue("alignment", alignment);
+            }
+        }
+
+        /// <summary>Copies <c>margin-top</c> and <c>margin-bottom</c> to the OE's spacing, unless it has some.</summary>
+        /// <remarks>
+        /// - In points, as onenote_get_page's HTML writes them. Up to 100 pt: more is a layout, not paragraph spacing.
+        /// </remarks>
+        private static void Spacing(XElement oe, string? style)
+        {
+            foreach (var (property, attribute) in new[] { ("margin-top", "spaceBefore"), ("margin-bottom", "spaceAfter") })
+            {
+                if (ParsePoints(Css.Value(style, property)) is double points and > 0 and <= 100 && oe.Attribute(attribute) is null)
+                {
+                    oe.SetAttributeValue(attribute, points.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture));
+                }
             }
         }
 
@@ -632,8 +646,9 @@ internal static partial class HtmlToOneNote
 
         private void List(IElement list, XElement parent)
         {
-            // From Markdown, a list right after a heading nests under it
-            if (fromMarkdown && parent.Elements(One + "OE").LastOrDefault() is { } heading && IsHeading(heading) && heading.Element(One + "OEChildren") is null)
+            // From Markdown, a list right after a heading nests under it, unless only the heading is quoted
+            if (fromMarkdown && parent.Elements(One + "OE").LastOrDefault() is { } heading && IsHeading(heading) && heading.Element(One + "OEChildren") is null
+                && (_inQuote || !_quotedHeadings.Contains(heading)))
             {
                 var children = new XElement(One + "OEChildren");
                 ListItems(list, children);
@@ -667,11 +682,14 @@ internal static partial class HtmlToOneNote
 
             // Only the final newline ends the code. Leading and inner blank lines are code.
             var codeText = pre.TextContent.EndsWith('\n') ? pre.TextContent[..^1] : pre.TextContent;
+            XElement? lastLine = null;
             foreach (var line in codeText.Split('\n'))
             {
                 var escaped = CodeHtml(line.TrimEnd('\r'));
-                Oe(parent, escaped.Length > 0 ? escaped : "&nbsp;", style: code);
+                lastLine = Oe(parent, escaped.Length > 0 ? escaped : "&nbsp;", style: code);
             }
+
+            Spacing(lastLine!, pre.GetAttribute("style"));
         }
 
         private bool HasStyle(XElement? oe, string style) =>
@@ -684,7 +702,7 @@ internal static partial class HtmlToOneNote
         /// <remarks>
         /// - Set on each OE, not the page's <c>p</c> style: changing that style would respace a page's existing text on append or edit.
         /// - A list's or code block's lines stay together, and blank lines add none.
-        /// - Task items are checkbox paragraphs, not list items, so each gets space after it. Long tasks read better apart.
+        /// - Task items are checkbox paragraphs, not list items, so each gets space after it, before its sub-items too. Long tasks read better apart.
         /// </remarks>
         public void Space(XElement container, bool inItem)
         {
@@ -710,7 +728,11 @@ internal static partial class HtmlToOneNote
                     last = child;
                 }
 
-                last.SetAttributeValue("spaceAfter", "12.0");
+                // Inline HTML's own spacing stays
+                if (last.Attribute("spaceAfter") is null)
+                {
+                    last.SetAttributeValue("spaceAfter", "12.0");
+                }
             }
         }
 
@@ -849,7 +871,9 @@ internal static partial class HtmlToOneNote
                 tbl.Add(r);
             }
 
-            parent.Add(new XElement(One + "OE", tbl));
+            var oe = new XElement(One + "OE", tbl);
+            Spacing(oe, table.GetAttribute("style"));
+            parent.Add(oe);
         }
     }
 

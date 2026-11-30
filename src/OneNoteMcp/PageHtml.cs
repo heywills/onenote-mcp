@@ -213,7 +213,7 @@ internal static class PageHtml
                     if (lines.Count > 0)
                     {
                         // The parser drops the first newline after <pre>, so this one keeps a leading blank line
-                        _html.Append($"<pre>\n{string.Join("\n", lines)}</pre>\n");
+                        _html.Append($"<pre{StyleAttribute(Spacing(oes[^1]))}>\n{string.Join("\n", lines)}</pre>\n");
                     }
 
                     Content(oes[^1], indent: true);
@@ -261,29 +261,41 @@ internal static class PageHtml
                 declarations.Add($"text-align:{alignment}");
             }
 
-            foreach (var (attribute, property) in new[] { ("spaceBefore", "margin-top"), ("spaceAfter", "margin-bottom") })
-            {
-                if (double.TryParse((string?)oe.Attribute(attribute), NumberStyles.Float, CultureInfo.InvariantCulture, out var points) && points > 0)
-                {
-                    declarations.Add($"{property}:{points.ToString("0.##", CultureInfo.InvariantCulture)}pt");
-                }
-            }
-
-            return declarations.Count > 0 ? $" style=\"{Encode(string.Join(";", declarations))}\"" : "";
+            declarations.AddRange(Spacing(oe));
+            return StyleAttribute(declarations);
         }
 
+        /// <summary>The OE's spacing, as <c>margin-top</c> and <c>margin-bottom</c> in points.</summary>
+        private static IEnumerable<string> Spacing(XElement? oe)
+        {
+            foreach (var (attribute, property) in new[] { ("spaceBefore", "margin-top"), ("spaceAfter", "margin-bottom") })
+            {
+                if (ToDouble(oe?.Attribute(attribute)) is double points and > 0)
+                {
+                    yield return $"{property}:{Points(points)}";
+                }
+            }
+        }
+
+        private static string StyleAttribute(IEnumerable<string> declarations) =>
+            declarations.ToList() is { Count: > 0 } list ? $" style=\"{Encode(string.Join(";", list))}\"" : "";
+
         /// <param name="indent">Wrap child OEs in an indent, as OneNote shows them. List items nest them instead.</param>
+        /// <remarks>
+        /// - An image or table that is a paragraph's only content takes the paragraph's spacing. A list item's <c>li</c> already has it.
+        /// </remarks>
         private void Content(XElement oe, bool indent)
         {
+            var owner = indent && oe.Element(One + "T") is null ? oe : null;
             foreach (var child in oe.Elements())
             {
                 switch (child.Name.LocalName)
                 {
                     case "Image":
-                        Image(child);
+                        Image(child, owner);
                         break;
                     case "Table":
-                        Table(child);
+                        Table(child, owner);
                         break;
                     case "InsertedFile":
                         _html.Append($"<p>[Attached: {Encode((string?)child.Attribute("preferredName") ?? "file")}]</p>\n");
@@ -300,7 +312,8 @@ internal static class PageHtml
             }
         }
 
-        public void Image(XElement img)
+        /// <param name="owner">The OE whose spacing the image takes, or null</param>
+        public void Image(XElement img, XElement? owner = null)
         {
             var id = CallbackId(img);
             if (id is null)
@@ -317,17 +330,18 @@ internal static class PageHtml
                 Images.Add(reference);
             }
 
-            _html.Append($"<p>{imageHtml(reference)}</p>\n");
+            _html.Append($"<p{StyleAttribute(Spacing(owner))}>{imageHtml(reference)}</p>\n");
         }
 
         /// <remarks>
         /// - The header row is <c>th</c> only when OneNote marks it as one.
         /// - Cell shading becomes the cell's background color.
         /// </remarks>
-        private void Table(XElement table)
+        /// <param name="owner">The OE whose spacing the table takes, or null</param>
+        private void Table(XElement table, XElement? owner)
         {
             var header = (string?)table.Attribute("hasHeaderRow") == "true";
-            _html.Append("<table>\n");
+            _html.Append($"<table{StyleAttribute(Spacing(owner))}>\n");
             foreach (var (row, r) in table.Elements(One + "Row").Select((row, r) => (row, r)))
             {
                 _html.Append("<tr>");
