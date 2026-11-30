@@ -113,6 +113,7 @@ public class MarkdownTests
     [InlineData("- a\n\n* b")]
     [InlineData("1. a\n\nText\n\n1. b\n\nText\n\n1. c")]
     [InlineData("`x  =  1`")]
+    [InlineData("## Tasks\n\n1. a\n2. b\n\n## Notes\n\n- c\n  - d\n\nText")]
     public void RoundTripsListsAndCodeSpaces(string markdown) =>
         Assert.Equal($"# Sample\n\n{markdown}", RoundTrip(markdown));
 

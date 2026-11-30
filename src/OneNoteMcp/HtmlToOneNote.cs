@@ -14,7 +14,8 @@ namespace OneNoteMcp;
 /// <remarks>
 /// OneNote's <c>one:T</c> holds inline HTML only. Block elements become OneNote structure:
 /// - <c>p</c>, <c>div</c>: one OE per paragraph. From Markdown, a <c>br</c> starts a new one.
-/// - <c>h1</c>-<c>h6</c>: OE with a heading QuickStyleDef. From Markdown, a blank OE before it.
+/// - <c>h1</c>-<c>h6</c>: OE with a heading QuickStyleDef. From Markdown, a list right after it nests under it.
+/// - From Markdown, 12 pt of space after each block, and none between list items or code lines
 /// - A top-level <c>div class="outline"</c> with <c>left</c> and <c>top</c>: an Outline of its own at that place, such as a margin note
 /// - <c>ul</c>, <c>ol</c>, <c>li</c>: OE with <c>one:List</c>, nested lists in OEChildren
 /// - <c>table</c>: <c>one:Table</c>
@@ -23,13 +24,17 @@ namespace OneNoteMcp;
 /// </remarks>
 internal static partial class HtmlToOneNote
 {
-    /// <summary>OneNote's built-in styles: (font, size, color, italic)</summary>
+    /// <summary>Styles by name: (font, size, color, italic)</summary>
+    /// <remarks>
+    /// - <c>h1</c>-<c>h4</c>: darker blues than OneNote's built-in headings, with <c>h2</c> and <c>h3</c> alike
+    /// - The rest: OneNote's built-in styles
+    /// </remarks>
     private static readonly Dictionary<string, (string Font, string Size, string Color, bool Italic)> Styles = new()
     {
-        ["h1"] = ("Calibri", "16.0", "#1E4E79", false),
-        ["h2"] = ("Calibri", "14.0", "#2E75B5", false),
-        ["h3"] = ("Calibri", "12.0", "#5B9BD5", false),
-        ["h4"] = ("Calibri", "12.0", "#5B9BD5", true),
+        ["h1"] = ("Calibri", "16.0", "#14324D", false),
+        ["h2"] = ("Calibri", "12.0", "#3C87CD", false),
+        ["h3"] = ("Calibri", "12.0", "#3C87CD", false),
+        ["h4"] = ("Calibri", "12.0", "#3C87CD", true),
         ["h5"] = ("Calibri", "11.0", "#2E75B5", false),
         ["h6"] = ("Calibri", "11.0", "#2E75B5", true),
         // Not italic like OneNote's own Quote style: OneNote copies style italic onto the text, which hides italic words.
@@ -75,6 +80,10 @@ internal static partial class HtmlToOneNote
         // A div without a z-index stacks above every one with
         var topZ = placed.Select(div => ZIndex(div.GetAttribute("style"))).Max() ?? 0;
         outlines.AddRange(placed.Select((div, i) => NewOutline(builder, div.ChildNodes, div.GetAttribute("style"), topZ + i + 1)));
+        if (fromMarkdown)
+        {
+            outlines.ForEach(o => builder.Space(o.Element(One + "OEChildren")!, inItem: false));
+        }
 
         // QuickStyleDefs must sit together, before the content.
         var newDefs = builder.NewStyles.Select(style =>
@@ -503,12 +512,6 @@ internal static partial class HtmlToOneNote
                 case "br":
                     break;
                 case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
-                    // From Markdown, a blank line before a heading, like hand-made pages. HTML says where its blank lines go.
-                    if (fromMarkdown && parent.HasElements && !IsBlank(parent.Elements(One + "OE").LastOrDefault()))
-                    {
-                        Oe(parent, "");
-                    }
-
                     var headingTags = TakeTags(e);
                     var heading = Oe(parent, InlineHtml(e.ChildNodes, imageLinked: CountLink), style: StyleIndex(e.LocalName));
                     ParagraphFormat(heading, e);
@@ -594,9 +597,6 @@ internal static partial class HtmlToOneNote
             }
         }
 
-        private static bool IsBlank(XElement? oe) =>
-            oe is not null && oe.Elements().All(c => c.Name == One + "T") && string.IsNullOrWhiteSpace(string.Concat(oe.Elements(One + "T").Select(t => t.Value)));
-
         private void Quote(IElement quote, XElement parent)
         {
             if (!_inQuote && HasStyle(parent.Elements(One + "OE").LastOrDefault(), "blockquote"))
@@ -612,6 +612,19 @@ internal static partial class HtmlToOneNote
 
         private void List(IElement list, XElement parent)
         {
+            // From Markdown, a list right after a heading nests under it
+            if (fromMarkdown && parent.Elements(One + "OE").LastOrDefault() is { } heading && IsHeading(heading) && heading.Element(One + "OEChildren") is null)
+            {
+                var children = new XElement(One + "OEChildren");
+                ListItems(list, children);
+                if (children.HasElements)
+                {
+                    heading.Add(children);
+                }
+
+                return;
+            }
+
             // Keeps back-to-back lists of the same kind apart. Bullets then numbers, or a list then a quoted list, already read as two lists.
             var kind = list.LocalName == "ol" ? "Number" : "Bullet";
             var previous = parent.Elements(One + "OE").LastOrDefault();
@@ -643,6 +656,48 @@ internal static partial class HtmlToOneNote
 
         private bool HasStyle(XElement? oe, string style) =>
             oe is not null && indexes.TryGetValue(style, out var index) && (string?)oe.Attribute("quickStyleIndex") == index.ToString();
+
+        private bool IsHeading(XElement oe) => Enumerable.Range(1, 6).Any(level => HasStyle(oe, $"h{level}"));
+
+        /// <summary>Adds 12 pt of space after each block in <paramref name="container"/>: a paragraph, heading, table, image, list, or code block.</summary>
+        /// <param name="inItem">Inside a list item, whose list adds the space after its last line</param>
+        /// <remarks>
+        /// - Set on each OE, not the page's <c>p</c> style: changing that style would respace a page's existing text on append or edit.
+        /// - A list's or code block's lines stay together, and blank lines add none.
+        /// </remarks>
+        public void Space(XElement container, bool inItem)
+        {
+            var oes = container.Elements(One + "OE").ToList();
+            for (var i = 0; i < oes.Count; i++)
+            {
+                var oe = oes[i];
+                var next = i + 1 < oes.Count ? oes[i + 1] : null;
+                var isItem = oe.Element(One + "List") is not null;
+                if (oe.Element(One + "OEChildren") is { } children)
+                {
+                    Space(children, inItem || isItem);
+                }
+
+                var continues = (isItem && next?.Element(One + "List") is not null) || (HasStyle(oe, "code") && HasStyle(next, "code"));
+                if (inItem || continues || IsEmpty(oe))
+                {
+                    continue;
+                }
+
+                // After a list item's nested lines, not between the item and them
+                var last = oe;
+                while (isItem && last.Element(One + "OEChildren")?.Elements(One + "OE").LastOrDefault() is { } child)
+                {
+                    last = child;
+                }
+
+                last.SetAttributeValue("spaceAfter", "12.0");
+            }
+        }
+
+        /// <summary>A blank line: text only, and none of it visible.</summary>
+        private static bool IsEmpty(XElement oe) =>
+            oe.Elements().All(c => c.Name == One + "T") && string.IsNullOrWhiteSpace(string.Concat(oe.Elements(One + "T").Select(t => t.Value)));
 
         private void ListItems(IElement list, XElement parent)
         {

@@ -172,6 +172,15 @@ public class LiveTests : IClassFixture<LiveNotebook>
                 .Descendants(Hierarchy.One + "Number").Select(n => (string?)n.Attribute("text"))));
 
     [LiveFact]
+    public void KeepsMarkdownSpacingAndListsUnderHeadings() =>
+        WithPage("# Live layout test (deleting now)\n\nDate\n\n## Tasks\n\n- a\n- b\n\nText", pageId =>
+        {
+            var oes = XElement.Parse(_client.GetPageContent(pageId)).Element(Hierarchy.One + "Outline")!.Descendants(Hierarchy.One + "OE")
+                .Select(oe => $"{oe.Ancestors(Hierarchy.One + "OE").Count()} {(string?)oe.Element(Hierarchy.One + "T")} {(string?)oe.Attribute("spaceAfter")}");
+            Assert.Equal(["0 Date 12.0", "0 Tasks 12.0", "1 a ", "1 b 12.0", "0 Text 12.0"], oes);
+        });
+
+    [LiveFact]
     public void OpensPageByLink() =>
         WithPage("# Live link test (deleting now)\n\nBody", pageId =>
         {
