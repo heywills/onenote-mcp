@@ -103,7 +103,7 @@ public sealed class PageEditTests : IDisposable
     public void LeavesAPlacedOutlineWhereItIs()
     {
         var path = Save("html");
-        Assert.Contains("<div class=\"outline\" style=\"position:absolute;left:400pt;top:80pt;z-index:1\">\n<p>Margin note</p>\n</div>", File.ReadAllText(path));
+        Assert.Contains("<div class=\"outline\" style=\"position:absolute;left:400pt;top:80pt;max-width:100pt;z-index:1\">\n<p>Margin note</p>\n</div>", File.ReadAllText(path));
         Change(path, t => t.Replace("Margin note", "Margin note changed"));
 
         Edit(path);

@@ -78,9 +78,10 @@ internal static class PageHtml
         }
     }
 
-    /// <summary>An element's place on the page in points, its fixed width, and its stacking order, as CSS. Null when OneNote gave no place.</summary>
+    /// <summary>An element's place on the page in points, its width, and its stacking order, as CSS. Null when OneNote gave no place.</summary>
     /// <remarks>
-    /// - The width only when the user set it. Otherwise OneNote grows the outline to fit, and so does the browser.
+    /// - A width the user set is fixed: <c>width</c>.
+    /// - Otherwise OneNote grows the outline to fit, up to the width it reports: <c>max-width</c>. Without it, the browser grows the outline to the window edge, over the outlines beside it.
     /// </remarks>
     internal static string? PlaceStyle(XElement element)
     {
@@ -90,8 +91,8 @@ internal static class PageHtml
             return null;
         }
 
-        var width = element.Element(One + "Size") is { } size && (string?)size.Attribute("isSetByUser") == "true" && ToDouble(size.Attribute("width")) is { } w
-            ? $";width:{Points(w)}"
+        var width = element.Element(One + "Size") is { } size && ToDouble(size.Attribute("width")) is { } w
+            ? $";{((string?)size.Attribute("isSetByUser") == "true" ? "width" : "max-width")}:{Points(w)}"
             : "";
         var z = int.TryParse((string?)position.Attribute("z"), out var index) ? $";z-index:{index}" : "";
         return $"position:absolute;left:{Points(x)};top:{Points(y)}{width}{z}";

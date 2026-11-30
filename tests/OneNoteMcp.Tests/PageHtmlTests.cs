@@ -173,15 +173,15 @@ public class PageHtmlTests
             </one:Page>
             """).Html;
 
-        // Only a width the user set is fixed. A page-level image keeps its place too.
+        // Only a width the user set is fixed. Others cap the width. A page-level image keeps its place too.
         Assert.Contains("""
             <div class="outline" style="position:absolute;left:36pt;top:86.4pt;width:540pt;z-index:0">
             <p>Main</p>
             </div>
-            <div class="outline" style="position:absolute;left:612pt;top:104.4pt;z-index:1">
+            <div class="outline" style="position:absolute;left:612pt;top:104.4pt;max-width:342.9pt;z-index:1">
             <p>Note</p>
             </div>
-            <div class="outline" style="position:absolute;left:100pt;top:500pt;z-index:2">
+            <div class="outline" style="position:absolute;left:100pt;top:500pt;max-width:50pt;z-index:2">
             <p><img data-callback-id="cb" alt="Image 1" style="width:50pt;height:40pt"></p>
             </div>
             """, html);
