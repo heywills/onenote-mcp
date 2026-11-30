@@ -6,7 +6,7 @@ public class HtmlToOneNoteTests
 {
     private static readonly XNamespace One = Hierarchy.One;
 
-    /// <param name="fromMarkdown">Markdown's conventions: a blank line before headings, bold header cells, and hard breaks that split paragraphs</param>
+    /// <param name="fromMarkdown">Markdown's conventions: space after blocks, lists under headings, bold header cells, and hard breaks that split paragraphs</param>
     private static XElement Convert(string html, bool fromMarkdown = false)
     {
         var page = new XElement(One + "Page",
@@ -131,11 +131,108 @@ public class HtmlToOneNoteTests
         Assert.Equal(One + "Title", defs[^1].ElementsAfterSelf().First().Name);
 
         var oes = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").ToList();
-        Assert.Equal(["One", "Body", "", "Three"], oes.Select(o => o.Element(One + "T")!.Value));
+        Assert.Equal(["One", "Body", "Three"], oes.Select(o => o.Element(One + "T")!.Value));
         string StyleName(XElement oe) =>
             (string)defs.Single(d => (string?)d.Attribute("index") == (string?)oe.Attribute("quickStyleIndex")).Attribute("name")!;
         Assert.Equal("h1", StyleName(oes[0]));
-        Assert.Equal("h3", StyleName(oes[3]));
+        Assert.Equal("h3", StyleName(oes[2]));
+    }
+
+    [Fact]
+    public void SpacesMarkdownBlocksAndKeepsListsTight()
+    {
+        var page = Convert(MarkdownToOneNote.ToHtml("""
+            Date
+
+            ### Tasks
+
+            - One
+            - Two
+              - Nested
+
+            Paragraph
+
+            ```
+            a
+            b
+            ```
+
+            1. Step
+            """), fromMarkdown: true);
+
+        var spaced = page.Descendants(One + "OE").Where(o => (string?)o.Attribute("spaceAfter") == "12.0").Select(o => o.Element(One + "T")!.Value);
+        Assert.Equal(["Date", "Tasks", "Nested", "Paragraph", "b", "Step"], spaced);
+        Assert.DoesNotContain(page.Descendants(One + "OE"), o => o.Element(One + "T")!.Value.Length == 0);
+    }
+
+    [Fact]
+    public void NestsAListUnderTheHeadingAboveIt()
+    {
+        var page = Convert(MarkdownToOneNote.ToHtml("## Tasks\n\n- One\n- Two\n\n## Notes\n\nText\n\n- Loose\n"), fromMarkdown: true);
+
+        var top = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").Select(o => o.Element(One + "T")!.Value);
+        Assert.Equal(["Tasks", "Notes", "Text", "Loose"], top);
+        var tasks = page.Descendants(One + "OE").First();
+        Assert.Equal(["One", "Two"], tasks.Element(One + "OEChildren")!.Elements(One + "OE").Select(o => o.Element(One + "T")!.Value));
+    }
+
+    [Fact]
+    public void KeepsHtmlLayoutAsWritten()
+    {
+        var page = Convert("<h2>Tasks</h2><ul><li>One</li></ul><p>Text</p>");
+
+        Assert.Equal(3, page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").Count());
+        Assert.Empty(page.Descendants(One + "OE").Attributes("spaceAfter"));
+    }
+
+    [Theory]
+    [InlineData("Street  \nCity\n\nNext", new[] { "City", "Next" })]
+    [InlineData("- a\n- b\n\n1. c\n2. d", new[] { "b", "d" })]
+    [InlineData("- a\n- b\n\n> - c", new[] { "b", "c" })]
+    [InlineData("- [ ] a long task\n- [ ] b", new[] { "a long task", "b" })]
+    public void SpacesMarkdownBlocks(string markdown, string[] spaced) =>
+        Assert.Equal(spaced, Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true).Descendants(One + "OE")
+            .Where(o => (string?)o.Attribute("spaceAfter") == "12.0").Select(o => o.Element(One + "T")!.Value));
+
+    [Fact]
+    public void KeepsInlineHtmlSpacingInMarkdown() =>
+        Assert.Equal("24.0", (string?)Convert(MarkdownToOneNote.ToHtml("<p style=\"margin-bottom:24pt\">x</p>\n\nNext"), fromMarkdown: true)
+            .Descendants(One + "OE").First().Attribute("spaceAfter"));
+
+    [Fact]
+    public void NestsAListUnderAQuotedHeadingOnlyInTheQuote()
+    {
+        var page = Convert(MarkdownToOneNote.ToHtml("> ## Quoted\n\n- a\n\n> ## Also quoted\n>\n> - b"), fromMarkdown: true);
+
+        var top = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").Select(o => o.Element(One + "T")!.Value);
+        Assert.Equal(["Quoted", "a", "Also quoted"], top);
+    }
+
+    [Fact]
+    public void ReadsCodeAndTableMarginsAsSpacing()
+    {
+        var page = Convert("<pre style=\"margin-top:6pt;margin-bottom:12pt\">a\nb\nc</pre><table style=\"margin-bottom:12pt\"><tr><td>d</td></tr></table>");
+
+        var oes = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE");
+        Assert.Equal(["6.0 ", " ", " 12.0", " 12.0"], oes.Select(o => $"{(string?)o.Attribute("spaceBefore")} {(string?)o.Attribute("spaceAfter")}"));
+    }
+
+    [Fact]
+    public void PutsAContainersMarginsAroundItsContent()
+    {
+        var page = Convert("<div style=\"margin-top:6pt;margin-bottom:12pt\"><p>a</p><p>b</p><p>c</p></div>");
+
+        Assert.Equal(["6.0 ", " ", " 12.0"], page.Descendants(One + "OE")
+            .Select(o => $"{(string?)o.Attribute("spaceBefore")} {(string?)o.Attribute("spaceAfter")}"));
+    }
+
+    [Fact]
+    public void ReadsMarginsAsSpacing()
+    {
+        var page = Convert("<p style=\"margin-top:6pt;margin-bottom:12pt\">a</p><ul><li style=\"margin-bottom:12pt\">b</li></ul><h2 style=\"margin-bottom:1em\">c</h2><p style=\"margin-bottom:500pt\">d</p>");
+
+        Assert.Equal(["6.0 12.0", " 12.0", " ", " "], page.Descendants(One + "OE")
+            .Select(o => $"{(string?)o.Attribute("spaceBefore")} {(string?)o.Attribute("spaceAfter")}"));
     }
 
     [Fact]
@@ -149,7 +246,7 @@ public class HtmlToOneNoteTests
 
         Assert.Equal(["0 PageTitle", "1 p", "2 h2", "3 h1"],
             page.Elements(One + "QuickStyleDef").Select(d => $"{d.Attribute("index")!.Value} {d.Attribute("name")!.Value}"));
-        Assert.Equal(["3", "", "2"], page.Descendants(One + "OE").Select(o => (string?)o.Attribute("quickStyleIndex") ?? ""));
+        Assert.Equal(["3", "2"], page.Descendants(One + "OE").Select(o => (string?)o.Attribute("quickStyleIndex") ?? ""));
     }
 
     [Fact]

@@ -7,7 +7,7 @@ using static OneNoteMcp.Hierarchy;
 namespace OneNoteMcp;
 
 /// <summary>
-/// Converts OneNote page XML to an HTML document that keeps what Markdown can't: colors, highlights, fonts, alignment, indents, cell shading, and image sizes.
+/// Converts OneNote page XML to an HTML document that keeps what Markdown can't: colors, highlights, fonts, alignment, spacing, indents, cell shading, and image sizes.
 /// </summary>
 /// <remarks>
 /// - OneNote stores text as HTML, so inline formatting passes through as OneNote wrote it.
@@ -213,7 +213,9 @@ internal static class PageHtml
                     if (lines.Count > 0)
                     {
                         // The parser drops the first newline after <pre>, so this one keeps a leading blank line
-                        _html.Append($"<pre>\n{string.Join("\n", lines)}</pre>\n");
+                        // Space before the first line, and after the last
+                        var spacing = Spacing(oes[0], bottom: false).Concat(Spacing(oes[^1], top: false));
+                        _html.Append($"<pre{StyleAttribute(spacing)}>\n{string.Join("\n", lines)}</pre>\n");
                     }
 
                     Content(oes[^1], indent: true);
@@ -244,33 +246,60 @@ internal static class PageHtml
 
         private static string Text(XElement oe) => SafeHtml.Inline(string.Concat(oe.Elements(One + "T").Select(t => t.Value)));
 
-        /// <summary>The OE's font, color, and alignment, as a <c>style</c> attribute.</summary>
+        /// <summary>The OE's font, color, alignment, and spacing, as a <c>style</c> attribute.</summary>
         private static string Style(XElement oe)
         {
             var style = (string?)oe.Attribute("style");
-            var css = Css.Paragraph(style);
+            var declarations = new List<string>();
+            if (Css.Paragraph(style) is { Length: > 0 } css)
+            {
+                declarations.Add(css);
+            }
+
             // OneNote often copies the alignment into the style
             var alignment = (Css.Value(style, "text-align") ?? (string?)oe.Attribute("alignment"))?.ToLowerInvariant();
             if (alignment is "center" or "right")
             {
-                css = css.Length > 0 ? $"{css};text-align:{alignment}" : $"text-align:{alignment}";
+                declarations.Add($"text-align:{alignment}");
             }
 
-            return css.Length > 0 ? $" style=\"{Encode(css)}\"" : "";
+            declarations.AddRange(Spacing(oe));
+            return StyleAttribute(declarations);
         }
 
+        /// <summary>The OE's spacing, as <c>margin-top</c> and <c>margin-bottom</c> in points.</summary>
+        /// <param name="top">Write <c>margin-top</c></param>
+        /// <param name="bottom">Write <c>margin-bottom</c></param>
+        private static IEnumerable<string> Spacing(XElement? oe, bool top = true, bool bottom = true)
+        {
+            foreach (var (attribute, property, wanted) in new[] { ("spaceBefore", "margin-top", top), ("spaceAfter", "margin-bottom", bottom) })
+            {
+                if (wanted && ToDouble(oe?.Attribute(attribute)) is double points and > 0)
+                {
+                    yield return $"{property}:{Points(points)}";
+                }
+            }
+        }
+
+        private static string StyleAttribute(IEnumerable<string> declarations) =>
+            declarations.ToList() is { Count: > 0 } list ? $" style=\"{Encode(string.Join(";", list))}\"" : "";
+
         /// <param name="indent">Wrap child OEs in an indent, as OneNote shows them. List items nest them instead.</param>
+        /// <remarks>
+        /// - An image or table that is a paragraph's only content takes the paragraph's spacing. A list item's <c>li</c> already has it.
+        /// </remarks>
         private void Content(XElement oe, bool indent)
         {
+            var owner = indent && oe.Element(One + "T") is null ? oe : null;
             foreach (var child in oe.Elements())
             {
                 switch (child.Name.LocalName)
                 {
                     case "Image":
-                        Image(child);
+                        Image(child, owner);
                         break;
                     case "Table":
-                        Table(child);
+                        Table(child, owner);
                         break;
                     case "InsertedFile":
                         _html.Append($"<p>[Attached: {Encode((string?)child.Attribute("preferredName") ?? "file")}]</p>\n");
@@ -287,7 +316,8 @@ internal static class PageHtml
             }
         }
 
-        public void Image(XElement img)
+        /// <param name="owner">The OE whose spacing the image takes, or null</param>
+        public void Image(XElement img, XElement? owner = null)
         {
             var id = CallbackId(img);
             if (id is null)
@@ -304,17 +334,18 @@ internal static class PageHtml
                 Images.Add(reference);
             }
 
-            _html.Append($"<p>{imageHtml(reference)}</p>\n");
+            _html.Append($"<p{StyleAttribute(Spacing(owner))}>{imageHtml(reference)}</p>\n");
         }
 
         /// <remarks>
         /// - The header row is <c>th</c> only when OneNote marks it as one.
         /// - Cell shading becomes the cell's background color.
         /// </remarks>
-        private void Table(XElement table)
+        /// <param name="owner">The OE whose spacing the table takes, or null</param>
+        private void Table(XElement table, XElement? owner)
         {
             var header = (string?)table.Attribute("hasHeaderRow") == "true";
-            _html.Append("<table>\n");
+            _html.Append($"<table{StyleAttribute(Spacing(owner))}>\n");
             foreach (var (row, r) in table.Elements(One + "Row").Select((row, r) => (row, r)))
             {
                 _html.Append("<tr>");

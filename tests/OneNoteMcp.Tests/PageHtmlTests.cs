@@ -33,6 +33,26 @@ public class PageHtmlTests
             Body("""<one:OE quickStyleIndex="1" alignment="center" style="font-family:Calibri;font-size:12.0pt;&#xA;color:#14324D"><one:T><![CDATA[Big <span style='color:red'>red</span>]]></one:T></one:OE>"""));
 
     [Fact]
+    public void WritesSpacingAsMargins() =>
+        Assert.Equal(
+            "<p style=\"margin-top:6pt;margin-bottom:12pt\">Spaced</p>\n<h2 style=\"margin-bottom:12pt\">Heading</h2>\n<p>Tight</p>\n",
+            Body("""
+                <one:OE spaceBefore="6.0" spaceAfter="12.0"><one:T>Spaced</one:T></one:OE>
+                <one:OE quickStyleIndex="2" spaceAfter="12.0"><one:T>Heading</one:T></one:OE>
+                <one:OE spaceAfter="0.0"><one:T>Tight</one:T></one:OE>
+                """));
+
+    [Fact]
+    public void WritesCodeAndTableSpacing() =>
+        Assert.Equal(
+            "<pre style=\"margin-top:6pt;margin-bottom:12pt\">\na\nb</pre>\n<table style=\"margin-bottom:12pt\">\n",
+            Body("""
+                <one:OE quickStyleIndex="4" spaceBefore="6.0"><one:T>a</one:T></one:OE>
+                <one:OE quickStyleIndex="4" spaceAfter="12.0"><one:T>b</one:T></one:OE>
+                <one:OE spaceAfter="12.0"><one:Table><one:Columns><one:Column index="0" width="120"/></one:Columns><one:Row><one:Cell><one:OEChildren><one:OE><one:T>c</one:T></one:OE></one:OEChildren></one:Cell></one:Row></one:Table></one:OE>
+                """).Split("<tr>")[0]);
+
+    [Fact]
     public void GroupsListsQuotesAndCode()
     {
         const string bullet = "<one:List><one:Bullet bullet=\"2\"/></one:List>";

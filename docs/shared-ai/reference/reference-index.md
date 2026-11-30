@@ -14,7 +14,7 @@ Verified facts about the systems this server calls. Details are in each topic.
 
 - [COM interop](topics/com-interop.md): `Application2Class` only, one call at a time, reconnect after RPC errors
 - [Error codes](topics/error-codes.md): what each HRESULT means, which ones change nothing, and sync errors seen in OneNote's window
-- [Page XML](topics/page-xml.md): how OneNote stores and rewrites text, formatting, lists, tags, and tables; a page with no title, or an empty one, is named after its first line
+- [Page XML](topics/page-xml.md): how OneNote stores and rewrites text, formatting, spacing, lists, tags, and tables; a page with no title, or an empty one, is named after its first line
 - [Updating page content](topics/update-page-content.md): an outline sent by ID replaces all its paragraphs; ID-only stubs wipe text
 - [Last-modified time](topics/last-modified-time.md): API edits never move it, but OneNote moves a new page's on its own; the expected-time guard compares in UTC
 - [Deleting](topics/deleting.md): `DeletePageContent` removes outlines, not paragraphs; Deleted Pages is read-only; deleting in the Recycle Bin is for good
