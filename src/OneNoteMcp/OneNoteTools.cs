@@ -57,7 +57,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     // Navigation
 
     [McpServerTool(Name = "onenote_list_notebooks", ReadOnly = true)]
-    [Description("List all open notebooks with their IDs, names, folder names, paths, and last modified times. name is what OneNote shows, and can differ from folder_name. Match a notebook the user names against both.")]
+    [Description("List all open notebooks with their IDs, names, folder names, paths, and last modified times. name is what OneNote shows, and can differ from folder_name. Match a notebook the user names against both, then use its id.")]
     public string ListNotebooks() =>
         ToJson(ParseNotebooks(oneNote.GetHierarchy("", HierarchyScope.hsNotebooks))
             .Select(nb => new { nb.Id, nb.Name, nb.FolderName, nb.Path, nb.LastModified }));
@@ -90,7 +90,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
             nb.Id,
             nb.Name,
             nb.FolderName,
-            Sections =nb.Sections.Select(SectionTree),
+            Sections = nb.Sections.Select(SectionTree),
             SectionGroups = nb.SectionGroups.Select(GroupTree),
         }));
 

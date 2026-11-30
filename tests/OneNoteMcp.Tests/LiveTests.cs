@@ -673,11 +673,13 @@ public class LiveTests : IClassFixture<LiveNotebook>
             var listed = JsonDocument.Parse(_tools.ListNotebooks()).RootElement.EnumerateArray().Single(nb => nb.GetProperty("id").GetString() == id);
             Assert.Equal(("Renamed notebook", "Live notebook"), (listed.GetProperty("name").GetString(), listed.GetProperty("folder_name").GetString()));
 
-            Assert.Equal("already open",JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement.GetProperty("status").GetString());
+            Assert.Equal("already open", JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement.GetProperty("status").GetString());
             _tools.CreateSection(id, "Kept");
             Assert.NotEmpty(Directory.EnumerateFiles(path, "*.onetoc2"));
 
-            Assert.Equal("closed", JsonDocument.Parse(_tools.CloseNotebook(id)).RootElement.GetProperty("status").GetString());
+            var closed = JsonDocument.Parse(_tools.CloseNotebook(id)).RootElement;
+            Assert.Equal(("closed", "Renamed notebook", "Live notebook"),
+                (closed.GetProperty("status").GetString(), closed.GetProperty("name").GetString(), closed.GetProperty("folder_name").GetString()));
             Assert.DoesNotContain(id, _tools.ListNotebooks(), StringComparison.Ordinal);
             var closedId = id;
             id = null;

@@ -156,7 +156,7 @@ public class ParserTests
             </one:Notebooks>
             """));
 
-        Assert.Equal(("Monday Standup", "Work", "Meeting Notes"),(result.PageName, result.Notebook, result.Section));
+        Assert.Equal(("Monday Standup", "Work", "Meeting Notes"), (result.PageName, result.Notebook, result.Section));
         Assert.Empty(Hierarchy.ParseSearchResults($"""<one:Notebooks xmlns:one="{Ns}"/>"""));
     }
 
