@@ -211,10 +211,19 @@ public class HtmlToOneNoteTests
     [Fact]
     public void ReadsCodeAndTableMarginsAsSpacing()
     {
-        var page = Convert("<pre style=\"margin-bottom:12pt\">a\nb</pre><table style=\"margin-bottom:12pt\"><tr><td>c</td></tr></table>");
+        var page = Convert("<pre style=\"margin-top:6pt;margin-bottom:12pt\">a\nb\nc</pre><table style=\"margin-bottom:12pt\"><tr><td>d</td></tr></table>");
 
-        var oes = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").ToList();
-        Assert.Equal([null, "12.0", "12.0"], oes.Select(o => (string?)o.Attribute("spaceAfter")));
+        var oes = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE");
+        Assert.Equal(["6.0 ", " ", " 12.0", " 12.0"], oes.Select(o => $"{(string?)o.Attribute("spaceBefore")} {(string?)o.Attribute("spaceAfter")}"));
+    }
+
+    [Fact]
+    public void PutsAContainersMarginsAroundItsContent()
+    {
+        var page = Convert("<div style=\"margin-top:6pt;margin-bottom:12pt\"><p>a</p><p>b</p><p>c</p></div>");
+
+        Assert.Equal(["6.0 ", " ", " 12.0"], page.Descendants(One + "OE")
+            .Select(o => $"{(string?)o.Attribute("spaceBefore")} {(string?)o.Attribute("spaceAfter")}"));
     }
 
     [Fact]

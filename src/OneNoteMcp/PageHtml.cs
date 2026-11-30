@@ -213,7 +213,9 @@ internal static class PageHtml
                     if (lines.Count > 0)
                     {
                         // The parser drops the first newline after <pre>, so this one keeps a leading blank line
-                        _html.Append($"<pre{StyleAttribute(Spacing(oes[^1]))}>\n{string.Join("\n", lines)}</pre>\n");
+                        // Space before the first line, and after the last
+                        var spacing = Spacing(oes[0], bottom: false).Concat(Spacing(oes[^1], top: false));
+                        _html.Append($"<pre{StyleAttribute(spacing)}>\n{string.Join("\n", lines)}</pre>\n");
                     }
 
                     Content(oes[^1], indent: true);
@@ -266,11 +268,13 @@ internal static class PageHtml
         }
 
         /// <summary>The OE's spacing, as <c>margin-top</c> and <c>margin-bottom</c> in points.</summary>
-        private static IEnumerable<string> Spacing(XElement? oe)
+        /// <param name="top">Write <c>margin-top</c></param>
+        /// <param name="bottom">Write <c>margin-bottom</c></param>
+        private static IEnumerable<string> Spacing(XElement? oe, bool top = true, bool bottom = true)
         {
-            foreach (var (attribute, property) in new[] { ("spaceBefore", "margin-top"), ("spaceAfter", "margin-bottom") })
+            foreach (var (attribute, property, wanted) in new[] { ("spaceBefore", "margin-top", top), ("spaceAfter", "margin-bottom", bottom) })
             {
-                if (ToDouble(oe?.Attribute(attribute)) is double points and > 0)
+                if (wanted && ToDouble(oe?.Attribute(attribute)) is double points and > 0)
                 {
                     yield return $"{property}:{Points(points)}";
                 }

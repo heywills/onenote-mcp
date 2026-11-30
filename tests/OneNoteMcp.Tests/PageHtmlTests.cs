@@ -45,9 +45,9 @@ public class PageHtmlTests
     [Fact]
     public void WritesCodeAndTableSpacing() =>
         Assert.Equal(
-            "<pre style=\"margin-bottom:12pt\">\na\nb</pre>\n<table style=\"margin-bottom:12pt\">\n",
+            "<pre style=\"margin-top:6pt;margin-bottom:12pt\">\na\nb</pre>\n<table style=\"margin-bottom:12pt\">\n",
             Body("""
-                <one:OE quickStyleIndex="4"><one:T>a</one:T></one:OE>
+                <one:OE quickStyleIndex="4" spaceBefore="6.0"><one:T>a</one:T></one:OE>
                 <one:OE quickStyleIndex="4" spaceAfter="12.0"><one:T>b</one:T></one:OE>
                 <one:OE spaceAfter="12.0"><one:Table><one:Columns><one:Column index="0" width="120"/></one:Columns><one:Row><one:Cell><one:OEChildren><one:OE><one:T>c</one:T></one:OE></one:OEChildren></one:Cell></one:Row></one:Table></one:OE>
                 """).Split("<tr>")[0]);

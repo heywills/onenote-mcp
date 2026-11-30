@@ -26,7 +26,7 @@ internal static partial class HtmlToOneNote
 {
     /// <summary>Styles by name: (font, size, color, italic)</summary>
     /// <remarks>
-    /// - <c>h1</c>-<c>h4</c>: a hand-formatted meeting-notes look, not OneNote's built-in headings. <c>h2</c> and <c>h3</c> are alike.
+    /// - <c>h1</c>-<c>h4</c>: a hand-formatted meeting-notes look, not OneNote's built-in headings
     /// - The rest: OneNote's built-in styles
     /// </remarks>
     private static readonly Dictionary<string, (string Font, string Size, string Color, bool Italic)> Styles = new()
@@ -583,9 +583,11 @@ internal static partial class HtmlToOneNote
                 added.Add(Oe(parent, "", style: _inQuote ? StyleIndex("blockquote") : null));
             }
 
+            // A container's margins go around its content, not on each paragraph in it
+            var container = e.LocalName != "p";
             foreach (var oe in added)
             {
-                ParagraphFormat(oe, e);
+                ParagraphFormat(oe, e, top: !container || oe == added[0], bottom: !container || oe == added[^1]);
             }
 
             // From Markdown, a hard break splits a paragraph, but its lines stay together
@@ -598,7 +600,9 @@ internal static partial class HtmlToOneNote
         }
 
         /// <summary>Copies a block element's font, color, alignment, and spacing to its OE.</summary>
-        private static void ParagraphFormat(XElement oe, IElement e)
+        /// <param name="top">Copy <c>margin-top</c></param>
+        /// <param name="bottom">Copy <c>margin-bottom</c></param>
+        private static void ParagraphFormat(XElement oe, IElement e, bool top = true, bool bottom = true)
         {
             var style = e.GetAttribute("style");
             if (Css.Paragraph(style) is { Length: > 0 } css && oe.Attribute("style") is null)
@@ -606,7 +610,7 @@ internal static partial class HtmlToOneNote
                 oe.SetAttributeValue("style", css);
             }
 
-            Spacing(oe, style);
+            Spacing(oe, style, top, bottom);
 
             // An inner paragraph's alignment wins over its container's
             var alignment = Css.Value(style, "text-align")?.ToLowerInvariant();
@@ -620,11 +624,11 @@ internal static partial class HtmlToOneNote
         /// <remarks>
         /// - In points, as onenote_get_page's HTML writes them. Up to 100 pt: more is a layout, not paragraph spacing.
         /// </remarks>
-        private static void Spacing(XElement oe, string? style)
+        private static void Spacing(XElement oe, string? style, bool top = true, bool bottom = true)
         {
-            foreach (var (property, attribute) in new[] { ("margin-top", "spaceBefore"), ("margin-bottom", "spaceAfter") })
+            foreach (var (property, attribute, wanted) in new[] { ("margin-top", "spaceBefore", top), ("margin-bottom", "spaceAfter", bottom) })
             {
-                if (ParsePoints(Css.Value(style, property)) is double points and > 0 and <= 100 && oe.Attribute(attribute) is null)
+                if (wanted && ParsePoints(Css.Value(style, property)) is double points and > 0 and <= 100 && oe.Attribute(attribute) is null)
                 {
                     oe.SetAttributeValue(attribute, points.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture));
                 }
@@ -682,14 +686,10 @@ internal static partial class HtmlToOneNote
 
             // Only the final newline ends the code. Leading and inner blank lines are code.
             var codeText = pre.TextContent.EndsWith('\n') ? pre.TextContent[..^1] : pre.TextContent;
-            XElement? lastLine = null;
-            foreach (var line in codeText.Split('\n'))
-            {
-                var escaped = CodeHtml(line.TrimEnd('\r'));
-                lastLine = Oe(parent, escaped.Length > 0 ? escaped : "&nbsp;", style: code);
-            }
-
-            Spacing(lastLine!, pre.GetAttribute("style"));
+            var lines = codeText.Split('\n').Select(line => CodeHtml(line.TrimEnd('\r')))
+                .Select(escaped => Oe(parent, escaped.Length > 0 ? escaped : "&nbsp;", style: code)).ToList();
+            Spacing(lines[0], pre.GetAttribute("style"), bottom: false);
+            Spacing(lines[^1], pre.GetAttribute("style"), top: false);
         }
 
         private bool HasStyle(XElement? oe, string style) =>
@@ -701,6 +701,7 @@ internal static partial class HtmlToOneNote
         /// <param name="inItem">Inside a list item, whose list adds the space after its last line</param>
         /// <remarks>
         /// - Set on each OE, not the page's <c>p</c> style: changing that style would respace a page's existing text on append or edit.
+        /// - A Markdown edit respaces the outline it rewrites, even one typed tight in OneNote. Without it, an edit would make a created page's outline tight.
         /// - A list's or code block's lines stay together, and blank lines add none.
         /// - Task items are checkbox paragraphs, not list items, so each gets space after it, before its sub-items too. Long tasks read better apart.
         /// </remarks>
