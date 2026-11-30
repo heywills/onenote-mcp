@@ -144,6 +144,10 @@ public class ParserTests
     }
 
     [Fact]
+    public void ShowsTheFolderNameForABlankNickname() =>
+        Assert.Equal("Work Notes", Hierarchy.ParseNotebooks($"""<one:Notebooks xmlns:one="{Ns}"><one:Notebook name="Work Notes" nickname=" " ID="nb"/></one:Notebooks>""").Single().Name);
+
+    [Fact]
     public void ParsesSearchResults()
     {
         var result = Assert.Single(Hierarchy.ParseSearchResults($"""

@@ -673,7 +673,9 @@ public class LiveTests : IClassFixture<LiveNotebook>
             var listed = JsonDocument.Parse(_tools.ListNotebooks()).RootElement.EnumerateArray().Single(nb => nb.GetProperty("id").GetString() == id);
             Assert.Equal(("Renamed notebook", "Live notebook"), (listed.GetProperty("name").GetString(), listed.GetProperty("folder_name").GetString()));
 
-            Assert.Equal("already open", JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement.GetProperty("status").GetString());
+            var again = JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement;
+            Assert.Equal(("already open", "Renamed notebook", "Live notebook"),
+                (again.GetProperty("status").GetString(), again.GetProperty("name").GetString(), again.GetProperty("folder_name").GetString()));
             _tools.CreateSection(id, "Kept");
             Assert.NotEmpty(Directory.EnumerateFiles(path, "*.onetoc2"));
 
@@ -686,7 +688,9 @@ public class LiveTests : IClassFixture<LiveNotebook>
 
             var reopened = JsonDocument.Parse(_tools.CreateNotebook(path)).RootElement;
             id = reopened.GetProperty("notebook_id").GetString()!;
-            Assert.Equal("opened", reopened.GetProperty("status").GetString());
+            // Reopening drops the nickname
+            Assert.Equal(("opened", "Live notebook", "Live notebook"),
+                (reopened.GetProperty("status").GetString(), reopened.GetProperty("name").GetString(), reopened.GetProperty("folder_name").GetString()));
             Assert.NotEqual(closedId, id);
         }
         finally

@@ -9,6 +9,7 @@
 
 - A notebook's `name` is its folder name. `nickname` is the name OneNote shows, and the same as `name` until the notebook is renamed. `GetHierarchy` and `FindPages` both return it. (probe)
 - `UpdateHierarchy` with a new `nickname` renames the notebook and keeps its folder name. (test: `CreatesAndClosesNotebooks`)
+- A local notebook closed and reopened loses its nickname: it shows its folder name again. Unverified for OneDrive and SharePoint notebooks. (test: `CreatesAndClosesNotebooks`)
 
 ## Creating notebooks and sections
 

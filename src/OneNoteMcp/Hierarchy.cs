@@ -10,6 +10,7 @@ internal sealed record SectionInfo(string Id, string Name, string? Path, IReadOn
 internal sealed record SectionGroupInfo(
     string Id, string Name, IReadOnlyList<SectionInfo> Sections, IReadOnlyList<SectionGroupInfo> SectionGroups);
 
+/// <summary>An open notebook and its sections.</summary>
 /// <param name="Name">The name OneNote shows, from <see cref="Hierarchy.DisplayName"/></param>
 /// <param name="FolderName">The notebook's folder name</param>
 internal sealed record NotebookInfo(
@@ -37,7 +38,7 @@ internal static partial class Hierarchy
     /// - Renaming a notebook in OneNote changes only <c>nickname</c>.
     /// </remarks>
     public static string DisplayName(XElement notebook) =>
-        (string?)notebook.Attribute("nickname") is { Length: > 0 } nickname ? nickname : Attr(notebook, "name");
+        (string?)notebook.Attribute("nickname") is { } nickname && !string.IsNullOrWhiteSpace(nickname) ? nickname : Attr(notebook, "name");
 
     /// <summary>The pages in hierarchy or <c>FindPages</c> XML, without those in Deleted Pages or the recycle bin.</summary>
     /// <remarks>
