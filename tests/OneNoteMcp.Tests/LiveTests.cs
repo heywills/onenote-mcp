@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Xml.Linq;
+using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
@@ -663,19 +664,33 @@ public class LiveTests : IClassFixture<LiveNotebook>
             var created = JsonDocument.Parse(_tools.CreateNotebook(path)).RootElement;
             id = created.GetProperty("notebook_id").GetString()!;
             Assert.Equal("created", created.GetProperty("status").GetString());
-            Assert.Equal("Live notebook", created.GetProperty("name").GetString());
-            Assert.Equal("already open", JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement.GetProperty("status").GetString());
+            Assert.Equal(("Live notebook", "Live notebook"), (created.GetProperty("name").GetString(), created.GetProperty("folder_name").GetString()));
+
+            // Renaming in OneNote changes the nickname, not the folder name
+            var self = XElement.Parse(_client.GetHierarchy(id, HierarchyScope.hsSelf));
+            self.SetAttributeValue("nickname", "Renamed notebook");
+            _client.UpdateHierarchy(self.ToString());
+            var listed = JsonDocument.Parse(_tools.ListNotebooks()).RootElement.EnumerateArray().Single(nb => nb.GetProperty("id").GetString() == id);
+            Assert.Equal(("Renamed notebook", "Live notebook"), (listed.GetProperty("name").GetString(), listed.GetProperty("folder_name").GetString()));
+
+            var again = JsonDocument.Parse(_tools.CreateNotebook(path + "\\")).RootElement;
+            Assert.Equal(("already open", "Renamed notebook", "Live notebook"),
+                (again.GetProperty("status").GetString(), again.GetProperty("name").GetString(), again.GetProperty("folder_name").GetString()));
             _tools.CreateSection(id, "Kept");
             Assert.NotEmpty(Directory.EnumerateFiles(path, "*.onetoc2"));
 
-            Assert.Equal("closed", JsonDocument.Parse(_tools.CloseNotebook(id)).RootElement.GetProperty("status").GetString());
+            var closed = JsonDocument.Parse(_tools.CloseNotebook(id)).RootElement;
+            Assert.Equal(("closed", "Renamed notebook", "Live notebook"),
+                (closed.GetProperty("status").GetString(), closed.GetProperty("name").GetString(), closed.GetProperty("folder_name").GetString()));
             Assert.DoesNotContain(id, _tools.ListNotebooks(), StringComparison.Ordinal);
             var closedId = id;
             id = null;
 
             var reopened = JsonDocument.Parse(_tools.CreateNotebook(path)).RootElement;
             id = reopened.GetProperty("notebook_id").GetString()!;
-            Assert.Equal("opened", reopened.GetProperty("status").GetString());
+            // Reopening drops the nickname
+            Assert.Equal(("opened", "Live notebook", "Live notebook"),
+                (reopened.GetProperty("status").GetString(), reopened.GetProperty("name").GetString(), reopened.GetProperty("folder_name").GetString()));
             Assert.NotEqual(closedId, id);
         }
         finally

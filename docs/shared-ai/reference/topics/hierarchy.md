@@ -5,6 +5,12 @@
 - A page ID starts with its section's ID: page `{section}{1}{E…}` is in section `{section}{1}{B0}`. (probe)
 - OneNote compares IDs without regard to case. (no live test)
 
+## Notebook names
+
+- A notebook's `name` is its folder name. `nickname` is the name OneNote shows, and the same as `name` until the notebook is renamed. `GetHierarchy` and `FindPages` both return it. (probe)
+- `UpdateHierarchy` with a new `nickname` renames the notebook and keeps its folder name. (test: `CreatesAndClosesNotebooks`)
+- A local notebook closed and reopened loses its nickname: it shows its folder name again. Unverified for OneDrive and SharePoint notebooks. (test: `CreatesAndClosesNotebooks`)
+
 ## Creating notebooks and sections
 
 - `OpenHierarchy(folderPath, "", out id, cftNotebook)` opens the notebook at that path, or creates it. A OneDrive or SharePoint URL works. (every live test)

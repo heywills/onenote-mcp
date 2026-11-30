@@ -6,7 +6,7 @@ public class ParserTests
 
     private const string HierarchyXml = $"""
         <one:Notebooks xmlns:one="{Ns}">
-          <one:Notebook name="Work Notes" ID="nb-001" path="C:\Users\test\Work Notes" lastModifiedTime="2026-02-15T10:00:00Z">
+          <one:Notebook name="Work Notes" nickname="Work" ID="nb-001" path="C:\Users\test\Work Notes" lastModifiedTime="2026-02-15T10:00:00Z">
             <one:Section name="Meeting Notes" ID="sec-001" path="C:\Users\test\Work Notes\Meeting Notes.one">
               <one:Page ID="page-001" name="Monday Standup" lastModifiedTime="2026-02-14T09:00:00Z" pageLevel="0"/>
               <one:Page ID="page-002" name="Sprint Review" lastModifiedTime="2026-02-13T14:00:00Z" pageLevel="2"/>
@@ -71,7 +71,9 @@ public class ParserTests
     {
         var notebooks = Hierarchy.ParseNotebooks(HierarchyXml);
 
-        Assert.Equal(["Work Notes", "Personal"], notebooks.Select(n => n.Name));
+        // A notebook without a nickname shows its folder name
+        Assert.Equal(["Work", "Personal"], notebooks.Select(n => n.Name));
+        Assert.Equal(["Work Notes", "Personal"], notebooks.Select(n => n.FolderName));
         var work = notebooks[0];
         Assert.Equal("nb-001", work.Id);
         Assert.Equal(["Monday Standup", "Sprint Review"], work.Sections.Single().Pages.Select(p => p.Name));
@@ -142,11 +144,15 @@ public class ParserTests
     }
 
     [Fact]
+    public void ShowsTheFolderNameForABlankNickname() =>
+        Assert.Equal("Work Notes", Hierarchy.ParseNotebooks($"""<one:Notebooks xmlns:one="{Ns}"><one:Notebook name="Work Notes" nickname=" " ID="nb"/></one:Notebooks>""").Single().Name);
+
+    [Fact]
     public void ParsesSearchResults()
     {
         var result = Assert.Single(Hierarchy.ParseSearchResults($"""
             <one:Notebooks xmlns:one="{Ns}">
-              <one:Notebook name="Work Notes" ID="nb-001">
+              <one:Notebook name="Work Notes" nickname="Work" ID="nb-001">
                 <one:SectionGroup name="G" ID="g"><one:Section name="Meeting Notes" ID="sec-001">
                   <one:Page ID="page-001" name="Monday Standup" lastModifiedTime="2026-02-14T09:00:00Z"/>
                 </one:Section></one:SectionGroup>
@@ -154,7 +160,7 @@ public class ParserTests
             </one:Notebooks>
             """));
 
-        Assert.Equal(("Monday Standup", "Work Notes", "Meeting Notes"), (result.PageName, result.Notebook, result.Section));
+        Assert.Equal(("Monday Standup", "Work", "Meeting Notes"), (result.PageName, result.Notebook, result.Section));
         Assert.Empty(Hierarchy.ParseSearchResults($"""<one:Notebooks xmlns:one="{Ns}"/>"""));
     }
 

@@ -27,7 +27,7 @@ public sealed class NotebookTests : IDisposable
         {
             ("", HierarchyScope.hsNotebooks) => $"""<one:Notebooks xmlns:one="{FakeOneNote.Ns}"><one:Notebook name="Old" ID="old"/></one:Notebooks>""",
             ("s1", HierarchyScope.hsSelf) => $"""<one:Section xmlns:one="{FakeOneNote.Ns}" name="S" ID="s1"/>""",
-            (_, HierarchyScope.hsSelf) => $"""<one:Notebook xmlns:one="{FakeOneNote.Ns}" name="Work" ID="{id}" path="{Url}/"/>""",
+            (_, HierarchyScope.hsSelf) => $"""<one:Notebook xmlns:one="{FakeOneNote.Ns}" name="Work" nickname="My work" ID="{id}" path="{Url}/"/>""",
             _ => throw new InvalidOperationException($"Unexpected read of {id} at {scope}"),
         };
         _oneNote.Open = (_, _, _) => "new";
@@ -49,7 +49,7 @@ public sealed class NotebookTests : IDisposable
         Assert.Equal([(Url, "", CreateFileType.cftNotebook)], _oneNote.Opened);
         Assert.Equal("created or opened", result.GetProperty("status").GetString());
         Assert.Equal("new", result.GetProperty("notebook_id").GetString());
-        Assert.Equal("Work", result.GetProperty("name").GetString());
+        Assert.Equal(("My work", "Work"), (result.GetProperty("name").GetString(), result.GetProperty("folder_name").GetString()));
     }
 
     [Fact]
