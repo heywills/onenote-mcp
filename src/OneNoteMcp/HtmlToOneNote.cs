@@ -707,7 +707,8 @@ internal static partial class HtmlToOneNote
         /// <remarks>
         /// - Lines the bullets up with the text, as OneNote users indent by hand
         /// - Not under a list item, task, image, or code line: the list would read as part of it
-        /// - After a list or tasks already nested there, it joins them, unless only one of the two is quoted
+        /// - Only when both are quoted, or neither
+        /// - After a list or tasks already nested there, it joins them
         /// - A heading inside a quote holds no quote style, so <see cref="_quotedHeadings"/> tracks it
         /// </remarks>
         private bool OwnsNextList(XElement oe)
@@ -720,7 +721,7 @@ internal static partial class HtmlToOneNote
 
             if (IsHeading(oe))
             {
-                return _inQuote || !_quotedHeadings.Contains(oe);
+                return _quotedHeadings.Contains(oe) == _inQuote;
             }
 
             return oe.Elements().All(c => c.Name == One + "T" || c.Name == One + "OEChildren") && !IsEmpty(oe) && !HasStyle(oe, "code") && HasStyle(oe, "blockquote") == _inQuote;

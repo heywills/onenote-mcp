@@ -192,6 +192,7 @@ public class HtmlToOneNoteTests
     [Theory]
     [InlineData("## Shopping\n\n- a\n\n> - b")]
     [InlineData("Shopping:\n\n- a\n\n> - b")]
+    [InlineData("## Shopping\n\n> - b")]
     public void KeepsAQuotedListOutOfAnUnquotedNestedList(string markdown)
     {
         var top = Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true).Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE");
