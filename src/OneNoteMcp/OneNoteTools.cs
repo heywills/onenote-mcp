@@ -53,7 +53,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
 
     private const string SectionNameDescription = """The name. Can't contain control characters or \ / : * ? " < > | #, or end with a period.""";
 
-    /// <summary>Most characters an inline result can hold, about 2,500 tokens.</summary>
+    /// <summary>Most characters an inline result can hold, about 2,500 tokens of English text.</summary>
     /// <remarks>Keeps a long page out of the agent's context: the agent can Grep or Read a saved file instead.</remarks>
     internal const int MaxInlineChars = 10_000;
 
@@ -290,7 +290,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         return result.Length <= MaxInlineChars
             ? result
             : throw new McpException(string.Create(CultureInfo.InvariantCulture,
-                $"The result is {result.Length:N0} characters, over the {MaxInlineText} inline limit. Pass outputPath, then Grep or Read the file."));
+                $"The result is {result.Length:N0} characters, over the {MaxInlineText} inline limit. Pass outputPath ending in .md, then Grep or Read the file."));
     }
 
     /// <summary>The page's "Copy link to page" pair. Each is null when OneNote can't give it, so a missing link doesn't fail a read.</summary>

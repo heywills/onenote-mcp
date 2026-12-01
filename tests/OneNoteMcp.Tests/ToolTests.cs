@@ -303,7 +303,7 @@ public sealed class ToolTests : IDisposable
         Assert.Equal(OneNoteTools.MaxInlineChars, _tools.GetPage("s1-page", inline: true).Length);
 
         _oneNote.PageContent = Only("s1-page", Page(length + 1));
-        const string Error = "The result is 10,001 characters, over the 10,000 inline limit. Pass outputPath, then Grep or Read the file.";
+        const string Error = "The result is 10,001 characters, over the 10,000 inline limit. Pass outputPath ending in .md, then Grep or Read the file.";
         Assert.Equal(Error, Assert.Throws<McpException>(() => _tools.GetPage("s1-page", inline: true)).Message);
         Assert.Equal(Error, Assert.Throws<McpException>(() => _tools.GetPageByLink(Link, inline: true)).Message);
     }
