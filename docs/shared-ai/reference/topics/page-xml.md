@@ -31,6 +31,8 @@ How OneNote stores content, and what it rewrites.
 - An image is its own OE: `<one:Image format="png|jpg"><one:Size …/><one:Data>base64</one:Data></one:Image>`. An OE can hold a List and an Image. (test: `EditsAnOutlineWithAnImage`)
 - A table's header row is marked by `hasHeaderRow="true"`. Cell shading is `shadingColor` as `#RRGGBB`. (test: `RoundTripsHtmlThroughOneNote`)
 - An outline's Size has `isSetByUser="true"` only when the user set its width. Otherwise OneNote grows the outline to fit. (test: `RoundTripsPositionedOutlines`)
+  - That Size's width is the outline's width now, and OneNote wraps text at it. It's wider than short text: an outline holding only "Agreed" reports 74.94pt. (probe)
+  - Its height is the height shown: one line of 11pt Aptos is 13.43pt. (probe)
 - Paragraph spacing is `spaceBefore`/`spaceAfter` in points, on the OE or its `QuickStyleDef`. OneNote keeps it on an OE sent by `UpdatePageContent`, and keeps a list nested under a non-list OE. (test: `KeepsMarkdownSpacingAndListsUnderHeadings`)
 - Spacing set in OneNote desktop lands on each OE, not the style. A page's style table is its own: no notebook or app defaults. (probe)
 

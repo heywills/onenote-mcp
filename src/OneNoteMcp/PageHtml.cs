@@ -13,7 +13,7 @@ namespace OneNoteMcp;
 /// - OneNote stores text as HTML, so inline formatting passes through as OneNote wrote it.
 /// - Paragraph formatting comes from the OE: its style, alignment, and QuickStyleDef (headings, quote, code).
 /// - onenote_create_page reads this HTML back, taking the title from <c>&lt;title&gt;</c>.
-/// - A page with several outlines, such as margin notes beside the main text, writes each, and each image placed on the page, as a <c>div class="outline"</c> at its place.
+/// - A page with outlines side by side, such as margin notes beside the main text, writes each, and each image placed on the page, as a <c>div class="outline"</c> at its place.
 /// - Ink and paragraph spacing aren't kept.
 /// </remarks>
 internal static class PageHtml
@@ -25,8 +25,12 @@ internal static class PageHtml
         var (title, styles) = PageMarkdown.Parts(root);
         var writer = new Writer(styles, imageHtml ?? (img => ImageTag(img, null)), PageTags.Definitions(root));
         var outlines = root.Descendants(One + "Outline").ToList();
-        // A single outline flows as the page. Several with content keep their places, so a note stays beside its text.
-        var placed = outlines.Count(HasContent) > 1;
+        var placed = SideBySide(root);
+        if (!placed && outlines.All(o => Span(o) is not null))
+        {
+            outlines = [.. outlines.OrderBy(o => Span(o)!.Value.Top)];
+        }
+
         foreach (var outline in outlines)
         {
             Place(writer, outline, placed, () =>
@@ -50,6 +54,7 @@ internal static class PageHtml
             <head>
             <meta charset="utf-8">
             <title>{Encode(title)}</title>
+            {PageStyleSheet.Build(root)}
             </head>
             <body>
             {writer}</body>
@@ -97,6 +102,35 @@ internal static class PageHtml
         var z = int.TryParse((string?)position.Attribute("z"), out var index) ? $";z-index:{index}" : "";
         return $"position:absolute;left:{Points(x)};top:{Points(y)}{width}{z}";
     }
+
+    /// <summary>Whether two outlines with content, or page-level images, share some height, as a note beside its text does.</summary>
+    /// <remarks>
+    /// - Then each keeps its place, so a note stays beside its text. Otherwise they flow, top to bottom.
+    /// </remarks>
+    internal static bool SideBySide(XElement root)
+    {
+        var spans = root.Elements(One + "Outline").Where(HasContent)
+            .Concat(root.Elements(One + "Image").Where(i => CallbackId(i) is not null))
+            .Select(Span).OfType<(double Top, double Bottom)>().ToList();
+        for (var i = 0; i < spans.Count; i++)
+        {
+            for (var j = i + 1; j < spans.Count; j++)
+            {
+                if (spans[i].Top < spans[j].Bottom && spans[j].Top < spans[i].Bottom)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>An element's top and bottom on the page, or null when OneNote gave no place or height.</summary>
+    private static (double Top, double Bottom)? Span(XElement element) =>
+        ToDouble(element.Element(One + "Position")?.Attribute("y")) is { } y && ToDouble(element.Element(One + "Size")?.Attribute("height")) is { } height
+            ? (y, y + height)
+            : null;
 
     /// <summary>Whether an outline holds text, a tag, an image, a table, or a file. A click on the canvas can leave an empty one behind.</summary>
     internal static bool HasContent(XElement outline) =>
@@ -306,7 +340,7 @@ internal static class PageHtml
                         _html.Append($"<p>[Attached: {Encode((string?)child.Attribute("preferredName") ?? "file")}]</p>\n");
                         break;
                     case "OEChildren" when indent:
-                        _html.Append("<div class=\"indent\" style=\"margin-left:2em\">\n");
+                        _html.Append("<div class=\"indent\" style=\"margin-left:24pt\">\n");
                         Blocks(child);
                         _html.Append("</div>\n");
                         break;

@@ -308,17 +308,38 @@ public class LiveTests : IClassFixture<LiveNotebook>
     {
         const string html = """
             <div class="outline" style="position:absolute;left:36pt;top:86.4pt;width:400pt"><p>Main text</p></div>
-            <div class="outline" style="position:absolute;left:500pt;top:120pt;width:200pt"><p>Margin note</p></div>
+            <div class="outline" style="position:absolute;left:500pt;top:90pt;width:200pt"><p>Margin note</p></div>
             """;
         WithCreated(_tools.CreatePage(SectionId(), html, "Live outline test (deleting now)", format: "html"), pageId =>
         {
             var first = _tools.GetPage(pageId, inline: true, format: "html");
             Assert.Matches("left:36pt;top:86.4pt;width:400pt;z-index:\\d+\">\n<p>Main text</p>", first);
-            Assert.Matches("left:500pt;top:120pt;width:200pt;z-index:\\d+\">\n<p>Margin note</p>", first);
+            Assert.Matches("left:500pt;top:90pt;width:200pt;z-index:\\d+\">\n<p>Margin note</p>", first);
 
             static string Collapse(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
             WithCreated(_tools.CreatePage(SectionId(), first, format: "html"), copyId =>
                 Assert.Equal(Collapse(first), Collapse(_tools.GetPage(copyId, inline: true, format: "html"))));
+        });
+    }
+
+    /// <summary>Stacked outlines read back as one flow, top to bottom, and a page made from it has one outline.</summary>
+    [LiveFact]
+    public void FlowsStackedOutlines()
+    {
+        // The lower one comes first. One line ends near 100pt, well above 200pt.
+        const string html = """
+            <div class="outline" style="position:absolute;left:36pt;top:200pt"><p>Lower</p></div>
+            <div class="outline" style="position:absolute;left:300pt;top:86.4pt"><p>Upper</p></div>
+            """;
+        WithCreated(_tools.CreatePage(SectionId(), html, "Live stacked test (deleting now)", format: "html"), pageId =>
+        {
+            Assert.Equal(2, XElement.Parse(_client.GetPageContent(pageId)).Elements(XName.Get("Outline", Hierarchy.One.NamespaceName)).Count());
+            var first = _tools.GetPage(pageId, inline: true, format: "html");
+            Assert.DoesNotContain("class=\"outline\"", first);
+            Assert.Contains("<p>Upper</p>\n<p>Lower</p>", first);
+
+            WithCreated(_tools.CreatePage(SectionId(), first, format: "html"), copyId =>
+                Assert.Single(XElement.Parse(_client.GetPageContent(copyId)).Elements(XName.Get("Outline", Hierarchy.One.NamespaceName))));
         });
     }
 

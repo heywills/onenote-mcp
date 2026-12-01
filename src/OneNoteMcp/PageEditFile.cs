@@ -48,8 +48,8 @@ internal static partial class PageEditFile
         }
 
         var objects = Objects(root).ToList();
-        // As PageHtml places them: only when several outlines have content
-        var placed = html && root.Elements(One + "Outline").Count(o => PageHtml.HasContent(o)) > 1;
+        // As PageHtml places them: only when outlines sit side by side
+        var placed = html && PageHtml.SideBySide(root);
         var body = new StringBuilder();
         foreach (var e in objects)
         {
