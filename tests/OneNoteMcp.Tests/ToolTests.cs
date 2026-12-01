@@ -291,6 +291,16 @@ public sealed class ToolTests : IDisposable
     }
 
     [Fact]
+    public void FencesALinkWithBackticksInItsTitle()
+    {
+        _oneNote.PageContent = Only("page", FakeOneNote.Page());
+        _oneNote.WebHyperlink = _ => "";
+        _oneNote.Hyperlink = _ => "onenote:x#Run `dotnet test`&end";
+
+        Assert.StartsWith("page_id: `page`\nlink: ``onenote:x#Run `dotnet test`&end``\n\n# P", _tools.GetPage("page", inline: true, format: "markdown"));
+    }
+
+    [Fact]
     public void ReadsAPageWhoseLinkOneNoteCantGive()
     {
         _oneNote.PageContent = Only("page", FakeOneNote.Page());

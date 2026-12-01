@@ -260,7 +260,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         var present = fields.Where(f => f.Value is not null).ToList();
         if (!html)
         {
-            return string.Concat(present.Select(f => $"{f.Name}: `{f.Value}`\n")) + $"\n{text}";
+            return string.Concat(present.Select(f => $"{f.Name}: {PageMarkdown.CodeSpan(f.Value!)}\n")) + $"\n{text}";
         }
 
         // Comments after the doctype, so the page stays valid HTML. A comment can't hold "--".

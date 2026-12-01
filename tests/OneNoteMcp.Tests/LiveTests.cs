@@ -945,5 +945,5 @@ public class LiveTests : IClassFixture<LiveNotebook>
     private string PageText(string pageId, string format = "markdown") =>
         Regex.Replace(_tools.GetPage(pageId, inline: true, format: format), format == "html"
             ? @"(?m)^<!-- (page_id|web_link|link): [^\n]* -->\n"
-            : @"\A((page_id|web_link|link): `[^`\n]*`\n)+\n", "");
+            : @"\A((page_id|web_link|link): [^\n]*\n)+\n", "");
 }
