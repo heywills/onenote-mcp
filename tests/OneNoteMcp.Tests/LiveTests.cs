@@ -322,6 +322,27 @@ public class LiveTests : IClassFixture<LiveNotebook>
         });
     }
 
+    /// <summary>Stacked outlines read back as one flow, top to bottom, and a page made from it has one outline.</summary>
+    [LiveFact]
+    public void FlowsStackedOutlines()
+    {
+        // The lower one comes first. One line ends near 100pt, well above 200pt.
+        const string html = """
+            <div class="outline" style="position:absolute;left:36pt;top:200pt"><p>Lower</p></div>
+            <div class="outline" style="position:absolute;left:36pt;top:86.4pt"><p>Upper</p></div>
+            """;
+        WithCreated(_tools.CreatePage(SectionId(), html, "Live stacked test (deleting now)", format: "html"), pageId =>
+        {
+            Assert.Equal(2, XElement.Parse(_client.GetPageContent(pageId)).Elements(XName.Get("Outline", Hierarchy.One.NamespaceName)).Count());
+            var first = _tools.GetPage(pageId, inline: true, format: "html");
+            Assert.DoesNotContain("class=\"outline\"", first);
+            Assert.Contains("<p>Upper</p>\n<p>Lower</p>", first);
+
+            WithCreated(_tools.CreatePage(SectionId(), first, format: "html"), copyId =>
+                Assert.Single(XElement.Parse(_client.GetPageContent(copyId)).Elements(XName.Get("Outline", Hierarchy.One.NamespaceName))));
+        });
+    }
+
     /// <summary>Appended content joins the bottom outline, and the content already in it survives the re-send.</summary>
     [LiveFact]
     public void AppendsToTheBottomOutline()

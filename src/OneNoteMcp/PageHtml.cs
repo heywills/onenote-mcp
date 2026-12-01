@@ -13,8 +13,8 @@ namespace OneNoteMcp;
 /// - OneNote stores text as HTML, so inline formatting passes through as OneNote wrote it.
 /// - Paragraph formatting comes from the OE: its style, alignment, and QuickStyleDef (headings, quote, code).
 /// - onenote_create_page reads this HTML back, taking the title from <c>&lt;title&gt;</c>.
-/// - A page with several outlines, such as margin notes beside the main text, writes each, and each image placed on the page, as a <c>div class="outline"</c> at its place.
-/// - Ink and paragraph spacing aren't kept.
+/// - A page with outlines side by side, such as margin notes beside the main text, writes each, and each image placed on the page, as a <c>div class="outline"</c> at its place.
+/// - Ink isn't kept.
 /// </remarks>
 internal static class PageHtml
 {
@@ -24,24 +24,18 @@ internal static class PageHtml
         var root = XElement.Parse(xml);
         var (title, styles) = PageMarkdown.Parts(root);
         var writer = new Writer(styles, imageHtml ?? (img => ImageTag(img, null)), PageTags.Definitions(root));
-        var outlines = root.Descendants(One + "Outline").ToList();
-        // A single outline flows as the page. Several with content keep their places, so a note stays beside its text.
-        var placed = outlines.Count(HasContent) > 1;
-        foreach (var outline in outlines)
+        // Outlines, then images outside them
+        var elements = root.Descendants(One + "Outline").Concat(PageImages(root));
+        var placed = KeepsPlaces(root);
+        foreach (var e in placed ? elements : TopToBottom(elements))
         {
-            Place(writer, outline, placed, () =>
+            Place(writer, e, placed, e.Name == One + "Image" ? () => writer.Image(e) : () =>
             {
-                foreach (var children in outline.Elements(One + "OEChildren"))
+                foreach (var children in e.Elements(One + "OEChildren"))
                 {
                     writer.Blocks(children);
                 }
             });
-        }
-
-        // Images outside outlines, at their own places when the outlines have theirs
-        foreach (var img in root.Descendants(One + "Image").Where(i => i.Ancestors(One + "Outline").FirstOrDefault() is null && CallbackId(i) is not null))
-        {
-            Place(writer, img, placed, () => writer.Image(img));
         }
 
         var html = $"""
@@ -50,6 +44,7 @@ internal static class PageHtml
             <head>
             <meta charset="utf-8">
             <title>{Encode(title)}</title>
+            {PageStyleSheet.Build(root)}
             </head>
             <body>
             {writer}</body>
@@ -78,9 +73,10 @@ internal static class PageHtml
         }
     }
 
-    /// <summary>An element's place on the page in points, its fixed width, and its stacking order, as CSS. Null when OneNote gave no place.</summary>
+    /// <summary>An element's place on the page in points, its width, and its stacking order, as CSS. Null when OneNote gave no place.</summary>
     /// <remarks>
-    /// - The width only when the user set it. Otherwise OneNote grows the outline to fit, and so does the browser.
+    /// - A width the user set is fixed: <c>width</c>.
+    /// - Otherwise OneNote grows the outline to fit, up to the width it reports: <c>max-width</c>. Without it, the browser grows the outline to the window edge, over the outlines beside it.
     /// </remarks>
     internal static string? PlaceStyle(XElement element)
     {
@@ -90,12 +86,59 @@ internal static class PageHtml
             return null;
         }
 
-        var width = element.Element(One + "Size") is { } size && (string?)size.Attribute("isSetByUser") == "true" && ToDouble(size.Attribute("width")) is { } w
-            ? $";width:{Points(w)}"
+        var width = element.Element(One + "Size") is { } size && ToDouble(size.Attribute("width")) is { } w
+            ? $";{((string?)size.Attribute("isSetByUser") == "true" ? "width" : "max-width")}:{Points(w)}"
             : "";
         var z = int.TryParse((string?)position.Attribute("z"), out var index) ? $";z-index:{index}" : "";
         return $"position:absolute;left:{Points(x)};top:{Points(y)}{width}{z}";
     }
+
+    /// <summary>Whether outlines with content, and page-level images, keep their places: unless they form one column, each below the last.</summary>
+    /// <remarks>
+    /// - A note beside its text, even one starting below short text, keeps its place.
+    /// - Outlines in one column, often made by accident, flow top to bottom, and read back as one.
+    /// - Several with one missing a place or size keep their places, as there's nothing to compare.
+    /// </remarks>
+    internal static bool KeepsPlaces(XElement root)
+    {
+        var boxes = root.Elements(One + "Outline").Where(HasContent).Concat(PageImages(root)).Select(Box).ToList();
+        if (boxes.Count > 1 && boxes.Any(b => b is null))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            for (var j = i + 1; j < boxes.Count; j++)
+            {
+                var (a, b) = (boxes[i]!.Value, boxes[j]!.Value);
+                var sameColumn = a.Left < b.Right && b.Left < a.Right;
+                var sameRows = a.Top < b.Bottom && b.Top < a.Bottom;
+                if (!sameColumn || sameRows)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Images on the page outside any outline, with an ID to fetch them by.</summary>
+    internal static IEnumerable<XElement> PageImages(XElement root) =>
+        root.Descendants(One + "Image").Where(i => i.Ancestors(One + "Outline").FirstOrDefault() is null && CallbackId(i) is not null);
+
+    /// <summary>Outlines and page-level images, top to bottom. Ones with no place come last, in page order.</summary>
+    internal static IEnumerable<XElement> TopToBottom(IEnumerable<XElement> elements) =>
+        elements.OrderBy(e => ToDouble(e.Element(One + "Position")?.Attribute("y")) ?? double.MaxValue);
+
+    /// <summary>An element's edges on the page, or null when OneNote gave no place or size.</summary>
+    private static (double Left, double Top, double Right, double Bottom)? Box(XElement element) =>
+        element.Element(One + "Position") is { } p && element.Element(One + "Size") is { } s
+        && ToDouble(p.Attribute("x")) is { } x && ToDouble(p.Attribute("y")) is { } y
+        && ToDouble(s.Attribute("width")) is { } width && ToDouble(s.Attribute("height")) is { } height
+            ? (x, y, x + width, y + height)
+            : null;
 
     /// <summary>Whether an outline holds text, a tag, an image, a table, or a file. A click on the canvas can leave an empty one behind.</summary>
     internal static bool HasContent(XElement outline) =>
@@ -305,7 +348,7 @@ internal static class PageHtml
                         _html.Append($"<p>[Attached: {Encode((string?)child.Attribute("preferredName") ?? "file")}]</p>\n");
                         break;
                     case "OEChildren" when indent:
-                        _html.Append("<div class=\"indent\" style=\"margin-left:2em\">\n");
+                        _html.Append("<div class=\"indent\" style=\"margin-left:24pt\">\n");
                         Blocks(child);
                         _html.Append("</div>\n");
                         break;

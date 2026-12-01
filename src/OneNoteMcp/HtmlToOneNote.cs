@@ -121,7 +121,7 @@ internal static partial class HtmlToOneNote
     /// <param name="order">The outline's stacking order when the style has no <c>z-index</c></param>
     /// <remarks>
     /// - OneNote needs a Size with a height, and a Position with z. It sizes the height to the content itself.
-    /// - A width means a fixed width, as onenote_get_page writes only those. Without one, the outline grows to fit.
+    /// - A width means a fixed width. Without one, the outline grows to fit, so a max-width needs nothing.
     /// </remarks>
     private static XElement NewOutline(Builder builder, IEnumerable<INode> nodes, string? style, int order)
     {

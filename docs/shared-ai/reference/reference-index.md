@@ -22,6 +22,10 @@ Verified facts about the systems this server calls. Details are in each topic.
 - [Links](topics/links.md): "Copy link to page" formats, how OneNote stores links, and its auto-links on write
 - [Images](topics/images.md): missing images, recognized text, and what `GetBinaryPageContent` returns
 
+## Browsers
+
+- [Browser layout](topics/browser-layout.md): browsers can't use Aptos; OneNote's line height, 24pt indents, and paragraph spacing; OneNote for the web is no layout reference, and its link opens the page for editing
+
 ## Windows Search
 
 - [Windows Search](topics/windows-search.md): `FindPages` returns Deleted Pages and indexed pages only
