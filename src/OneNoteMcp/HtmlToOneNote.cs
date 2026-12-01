@@ -14,7 +14,8 @@ namespace OneNoteMcp;
 /// <remarks>
 /// OneNote's <c>one:T</c> holds inline HTML only. Block elements become OneNote structure:
 /// - <c>p</c>, <c>div</c>: one OE per paragraph. From Markdown, a <c>br</c> starts a new one.
-/// - <c>h1</c>-<c>h6</c>: OE with a heading QuickStyleDef. From Markdown, a list right after it nests under it.
+/// - <c>h1</c>-<c>h6</c>: OE with a heading QuickStyleDef
+/// - From Markdown, a list right after a heading or paragraph nests under it
 /// - From Markdown, 12 pt of space after each block, and none between list items or code lines
 /// - A top-level <c>div class="outline"</c> with <c>left</c> and <c>top</c>: an Outline of its own at that place, such as a margin note
 /// - <c>ul</c>, <c>ol</c>, <c>li</c>: OE with <c>one:List</c>, nested lists in OEChildren
@@ -650,15 +651,13 @@ internal static partial class HtmlToOneNote
 
         private void List(IElement list, XElement parent)
         {
-            // From Markdown, a list right after a heading nests under it, unless only the heading is quoted
-            if (fromMarkdown && parent.Elements(One + "OE").LastOrDefault() is { } heading && IsHeading(heading) && heading.Element(One + "OEChildren") is null
-                && (_inQuote || !_quotedHeadings.Contains(heading)))
+            if (fromMarkdown && parent.Elements(One + "OE").LastOrDefault() is { } owner && OwnsNextList(owner))
             {
                 var children = new XElement(One + "OEChildren");
                 ListItems(list, children);
                 if (children.HasElements)
                 {
-                    heading.Add(children);
+                    owner.Add(children);
                 }
 
                 return;
@@ -696,6 +695,29 @@ internal static partial class HtmlToOneNote
             oe is not null && indexes.TryGetValue(style, out var index) && (string?)oe.Attribute("quickStyleIndex") == index.ToString();
 
         private bool IsHeading(XElement oe) => Enumerable.Range(1, 6).Any(level => HasStyle(oe, $"h{level}"));
+
+        /// <summary>
+        /// Whether a Markdown list right after <paramref name="oe"/> nests under it: a heading or a text paragraph, in or out of the quote with the list.
+        /// </summary>
+        /// <remarks>
+        /// - Lines the bullets up with the text, as OneNote users indent by hand
+        /// - Not under a list item, task, image, or code line: the list would read as part of it
+        /// - A heading inside a quote holds no quote style, so <see cref="_quotedHeadings"/> tracks it
+        /// </remarks>
+        private bool OwnsNextList(XElement oe)
+        {
+            if (oe.Element(One + "OEChildren") is not null)
+            {
+                return false;
+            }
+
+            if (IsHeading(oe))
+            {
+                return _inQuote || !_quotedHeadings.Contains(oe);
+            }
+
+            return oe.Elements().All(c => c.Name == One + "T") && !IsEmpty(oe) && !HasStyle(oe, "code") && HasStyle(oe, "blockquote") == _inQuote;
+        }
 
         /// <summary>Adds 12 pt of space after each block in <paramref name="container"/>: a paragraph, heading, table, image, list, or code block.</summary>
         /// <param name="inItem">Inside a list item, whose list adds the space after its last line</param>

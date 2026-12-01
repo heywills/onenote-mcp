@@ -6,7 +6,7 @@ public class HtmlToOneNoteTests
 {
     private static readonly XNamespace One = Hierarchy.One;
 
-    /// <param name="fromMarkdown">Markdown's conventions: space after blocks, lists under headings, bold header cells, and hard breaks that split paragraphs</param>
+    /// <param name="fromMarkdown">Markdown's conventions: space after blocks, lists under headings and paragraphs, bold header cells, and hard breaks that split paragraphs</param>
     private static XElement Convert(string html, bool fromMarkdown = false)
     {
         var page = new XElement(One + "Page",
@@ -166,14 +166,32 @@ public class HtmlToOneNoteTests
     }
 
     [Fact]
-    public void NestsAListUnderTheHeadingAboveIt()
+    public void NestsAListUnderTheHeadingOrParagraphAboveIt()
     {
-        var page = Convert(MarkdownToOneNote.ToHtml("## Tasks\n\n- One\n- Two\n\n## Notes\n\nText\n\n- Loose\n"), fromMarkdown: true);
+        var page = Convert(MarkdownToOneNote.ToHtml("## Tasks\n\n- One\n- Two\n\n## Notes\n\nText\n\n1. Step\n"), fromMarkdown: true);
 
-        var top = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").Select(o => o.Element(One + "T")!.Value);
-        Assert.Equal(["Tasks", "Notes", "Text", "Loose"], top);
-        var tasks = page.Descendants(One + "OE").First();
-        Assert.Equal(["One", "Two"], tasks.Element(One + "OEChildren")!.Elements(One + "OE").Select(o => o.Element(One + "T")!.Value));
+        var top = page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE").ToList();
+        Assert.Equal(["Tasks", "Notes", "Text"], top.Select(o => o.Element(One + "T")!.Value));
+        Assert.Equal(["One", "Two"], top[0].Element(One + "OEChildren")!.Elements(One + "OE").Select(o => o.Element(One + "T")!.Value));
+        Assert.Equal(["Step"], top[2].Element(One + "OEChildren")!.Elements(One + "OE").Select(o => o.Element(One + "T")!.Value));
+    }
+
+    [Theory]
+    [InlineData("- [ ] Task\n\n1. a")]
+    [InlineData("```\ncode\n```\n\n- a")]
+    [InlineData("> Quoted\n\n- a")]
+    [InlineData("- a\n\n1. b")]
+    public void KeepsAListFlushAfterOtherBlocks(string markdown) =>
+        Assert.DoesNotContain(Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true).Element(One + "Outline")!.Element(One + "OEChildren")!
+            .Elements(One + "OE"), o => o.Element(One + "List") is null && o.Element(One + "OEChildren") is not null);
+
+    [Fact]
+    public void NestsAQuotedListUnderTheQuotedParagraph()
+    {
+        var page = Convert(MarkdownToOneNote.ToHtml("> Pick one:\n>\n> - a"), fromMarkdown: true);
+
+        var top = Assert.Single(page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE"));
+        Assert.Equal("a", (string?)top.Element(One + "OEChildren")!.Element(One + "OE")!.Element(One + "T"));
     }
 
     [Fact]

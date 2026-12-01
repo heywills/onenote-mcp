@@ -168,17 +168,18 @@ public class LiveTests : IClassFixture<LiveNotebook>
     // What OneNote shows, not what the reader prints: each list restarts at 1, in Arabic numerals.
     [LiveFact]
     public void RestartsEachNumberedListInOneNote() =>
-        WithPage("# Live numbering test (deleting now)\n\n1. a\n2. b\n\nText\n\n1. c\n2. d\n\nText\n\n1. e\n   1. nested", pageId =>
-            Assert.Equal(["1.", "2.", "1)", "2)", "1.", "1."], System.Xml.Linq.XElement.Parse(_client.GetPageContent(pageId))
+        // c nests under Text, and e follows code, at the outline's top level with a
+        WithPage("# Live numbering test (deleting now)\n\n1. a\n2. b\n\nText\n\n1. c\n2. d\n\n```\ncode\n```\n\n1. e\n   1. nested", pageId =>
+            Assert.Equal(["1.", "2.", "1.", "2.", "1)", "1."],System.Xml.Linq.XElement.Parse(_client.GetPageContent(pageId))
                 .Descendants(Hierarchy.One + "Number").Select(n => (string?)n.Attribute("text"))));
 
     [LiveFact]
-    public void KeepsMarkdownSpacingAndListsUnderHeadings() =>
-        WithPage("# Live layout test (deleting now)\n\nDate\n\n## Tasks\n\n- a\n- b\n\nText", pageId =>
+    public void KeepsMarkdownSpacingAndListsUnderHeadingsAndParagraphs() =>
+        WithPage("# Live layout test (deleting now)\n\nDate\n\n## Tasks\n\n- a\n- b\n\nText\n\n1. c", pageId =>
         {
             var oes = XElement.Parse(_client.GetPageContent(pageId)).Element(Hierarchy.One + "Outline")!.Descendants(Hierarchy.One + "OE")
                 .Select(oe => $"{oe.Ancestors(Hierarchy.One + "OE").Count()} {(string?)oe.Element(Hierarchy.One + "T")} {(string?)oe.Attribute("spaceAfter")}");
-            Assert.Equal(["0 Date 12.0", "0 Tasks 12.0", "1 a ", "1 b 12.0", "0 Text 12.0"], oes);
+            Assert.Equal(["0 Date 12.0", "0 Tasks 12.0", "1 a ", "1 b 12.0", "0 Text 12.0", "1 c 12.0"], oes);
             // So an edit from the HTML keeps it
             Assert.Contains("<li style=\"margin-bottom:12pt\">b", _tools.GetPage(pageId, inline: true, format: "html"));
         });
