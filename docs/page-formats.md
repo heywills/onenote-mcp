@@ -12,7 +12,7 @@ Markdown keeps headings, nested lists, tables, code, inline formatting, links, a
 - Table header rows and cell shading
 - Image sizes
 - OneNote's line spacing and indents, with stand-ins for Aptos, Calibri, Segoe UI, and Lucida Console where the browser lacks them
-- Where each note container sits, when containers sit side by side, so a margin note stays beside its text. Each is a `div class="outline"`: to edit such a page, add text inside a div, or it lands over the main text. An image placed freely on such a page comes back inside a note container of its own. Stacked containers flow, top to bottom.
+- Where each note container sits, so a margin note stays beside its text. Each is a `div class="outline"`: to edit such a page, add text inside a div, or it lands over the main text. An image placed freely on such a page comes back inside a note container of its own. Containers in one column, each below the last, flow top to bottom instead.
 
 An image OneNote hasn't downloaded yet shows as `[Image N: reason]`, with any text OneNote recognized in it. Open the page in OneNote desktop, then save it again.
 

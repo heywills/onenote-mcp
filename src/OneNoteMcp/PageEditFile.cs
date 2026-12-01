@@ -48,7 +48,7 @@ internal static partial class PageEditFile
         }
 
         // As PageHtml places and orders them: in place when outlines sit side by side, otherwise top to bottom
-        var placed = html && PageHtml.SideBySide(root);
+        var placed = html && PageHtml.KeepsPlaces(root);
         var objects = (html && !placed ? PageHtml.TopToBottom(Objects(root)) : Objects(root)).ToList();
         var body = new StringBuilder();
         foreach (var e in objects)
@@ -63,7 +63,7 @@ internal static partial class PageEditFile
         var marker = $"<!-- onenote-edit page=\"{(string?)root.Attribute("ID")}\" format=\"{format}\" title=\"{TitleHash(title, html)}\"\n"
             + string.Concat(objects.Select(e => $"{e.Attribute("objectID")!.Value} {ContentHash(e)}\n")) + "-->\n";
         var content = html
-            ? $"<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>{System.Net.WebUtility.HtmlEncode(title)}</title>\n</head>\n<body>\n{marker}{body}</body>\n</html>\n"
+            ? $"<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>{System.Net.WebUtility.HtmlEncode(title)}</title>\n{PageStyleSheet.Build(root)}\n</head>\n<body>\n{marker}{body}</body>\n</html>\n"
             : $"{PageMarkdown.TitleLine(title)}\n\n{marker}{body}";
         return (content, images);
     }

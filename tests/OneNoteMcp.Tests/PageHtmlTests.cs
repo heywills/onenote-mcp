@@ -31,7 +31,7 @@ public class PageHtmlTests
     {
         var html = PageHtml.Convert($"""
             <one:Page xmlns:one="{One}" name="P">
-              <one:QuickStyleDef index="0" name="p" fontColor="automatic" font="Aptos" fontSize="11.0" spaceBefore="0.0" spaceAfter="0.0"/>
+              <one:QuickStyleDef index="0" name="p" fontColor="automatic" font="Aptos" fontSize="11.0" spaceBefore="0.0" spaceAfter="3.0"/>
               <one:QuickStyleDef index="1" name="h2" fontColor="#2E75B5" font="Aptos" fontSize="14.0" spaceAfter="6.0"/>
               <one:QuickStyleDef index="2" name="code" font="Lucida Console" fontSize="9.0" bold="true"/>
               <one:QuickStyleDef index="3" name="h1" font="x&quot;;color:red" fontSize="16.0" bold="true" italic="true"/>
@@ -40,7 +40,8 @@ public class PageHtmlTests
             </one:Page>
             """).Html;
 
-        // Zero margins first, so a def's spacing wins. Fonts get their stand-ins. An unsafe font name falls back to the generic family. The first def of a name wins.
+        // Zero margins first, so a def's spacing wins. The p def's spacing reaches list items. Fonts get their stand-ins.
+        // A style with an unsafe font name keeps the body's font. The first def of a name wins.
         Assert.Contains("""
             [style*="font-family:Lucida Console;" i],[style$="font-family:Lucida Console" i],[style*="font-family:'Lucida Console'" i],[style*='font-family:"Lucida Console"' i]{font-family:"Lucida Console","Lucida Console Fallback",monospace!important}
             p,h1,h2,h3,h4,h5,h6,ul,ol,pre,table{margin-top:0;margin-bottom:0}
@@ -51,10 +52,11 @@ public class PageHtmlTests
             pre{white-space:pre-wrap}
             td,th{vertical-align:top}
             body{font-family:"Aptos","Aptos Fallback",sans-serif;font-size:11pt}
+            p,li{margin-bottom:3pt}
             h2{font-family:"Aptos","Aptos Fallback",sans-serif;font-size:14pt;color:#2E75B5;font-weight:normal}
             h2{margin-bottom:6pt}
             pre{font-family:"Lucida Console","Lucida Console Fallback",monospace;font-size:9pt;font-weight:bold}
-            h1{font-family:sans-serif;font-size:16pt;font-weight:bold;font-style:italic}
+            h1{font-size:16pt;font-weight:bold;font-style:italic}
             </style>
             </head>
             """, html);
@@ -258,7 +260,7 @@ public class PageHtmlTests
         var html = PageHtml.Convert($"""
             <one:Page xmlns:one="{One}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
               <one:Outline><one:OEChildren><one:OE><one:T></one:T></one:OE></one:OEChildren></one:Outline>
-              <one:Outline><one:Position x="400" y="200" z="1"/><one:Size width="100" height="20"/><one:OEChildren><one:OE><one:T>Lower</one:T></one:OE></one:OEChildren></one:Outline>
+              <one:Outline><one:Position x="36" y="200" z="1"/><one:Size width="100" height="20"/><one:OEChildren><one:OE><one:T>Lower</one:T></one:OE></one:OEChildren></one:Outline>
               <one:Outline><one:Position x="36" y="86" z="0"/><one:Size width="100" height="50"/><one:OEChildren><one:OE><one:T>Upper</one:T></one:OE></one:OEChildren></one:Outline>
               <one:Image><one:Position x="36" y="150" z="2"/><one:Size width="50" height="40"/><one:CallbackID callbackID="cb"/></one:Image>
             </one:Page>
@@ -279,7 +281,7 @@ public class PageHtmlTests
             </one:Page>
             """);
 
-        Assert.True(PageHtml.SideBySide(page));
+        Assert.True(PageHtml.KeepsPlaces(page));
     }
 
     [Fact]
@@ -292,7 +294,22 @@ public class PageHtmlTests
             </one:Page>
             """);
 
-        Assert.True(PageHtml.SideBySide(page));
+        Assert.True(PageHtml.KeepsPlaces(page));
+    }
+
+    [Theory]
+    [InlineData(500, true)] // A note to the side, starting below one line of text
+    [InlineData(100, false)] // Below the text, in its column
+    public void PlacesANoteInAnotherColumn(int x, bool placed)
+    {
+        var page = XElement.Parse($"""
+            <one:Page xmlns:one="{One}" name="P">
+              <one:Outline><one:Position x="36" y="86.4" z="0"/><one:Size width="400" height="13.43"/><one:OEChildren><one:OE><one:T>Text</one:T></one:OE></one:OEChildren></one:Outline>
+              <one:Outline><one:Position x="{x}" y="120" z="1"/><one:Size width="200" height="13.43"/><one:OEChildren><one:OE><one:T>Note</one:T></one:OE></one:OEChildren></one:Outline>
+            </one:Page>
+            """);
+
+        Assert.Equal(placed, PageHtml.KeepsPlaces(page));
     }
 
     [Fact]

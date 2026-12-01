@@ -58,8 +58,8 @@ internal static partial class PageStyleSheet
             css.Append($"{Selectors[name]}{{{Font(name, def)}}}\n");
             if (Spacing(def) is { Length: > 0 } spacing)
             {
-                // The body's font, but each paragraph's spacing
-                css.Append($"{(name == "p" ? "p" : Selectors[name])}{{{spacing}}}\n");
+                // The body's font, but each paragraph's and list item's spacing
+                css.Append($"{(name == "p" ? "p,li" : Selectors[name])}{{{spacing}}}\n");
             }
         }
 
@@ -69,8 +69,15 @@ internal static partial class PageStyleSheet
     private static string Font(string name, XElement def)
     {
         var declarations = new List<string>();
-        var generic = name == "code" ? "monospace" : "sans-serif";
-        declarations.Add((string?)def.Attribute("font") is { } font && FontName().IsMatch(font) ? $"font-family:{FontFallbacks.Stack(font, generic)}" : $"font-family:{generic}");
+        // Without a font, the body takes a generic one, and the rest keep the body's
+        if ((string?)def.Attribute("font") is { } font && FontName().IsMatch(font))
+        {
+            declarations.Add($"font-family:{FontFallbacks.Stack(font, name == "code" ? "monospace" : "sans-serif")}");
+        }
+        else if (name == "p")
+        {
+            declarations.Add("font-family:sans-serif");
+        }
         if (Number(def.Attribute("fontSize")) is { } size and > 0)
         {
             declarations.Add($"font-size:{Points(size)}");

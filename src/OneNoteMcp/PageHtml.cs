@@ -14,7 +14,7 @@ namespace OneNoteMcp;
 /// - Paragraph formatting comes from the OE: its style, alignment, and QuickStyleDef (headings, quote, code).
 /// - onenote_create_page reads this HTML back, taking the title from <c>&lt;title&gt;</c>.
 /// - A page with outlines side by side, such as margin notes beside the main text, writes each, and each image placed on the page, as a <c>div class="outline"</c> at its place.
-/// - Ink and paragraph spacing aren't kept.
+/// - Ink isn't kept.
 /// </remarks>
 internal static class PageHtml
 {
@@ -25,9 +25,8 @@ internal static class PageHtml
         var (title, styles) = PageMarkdown.Parts(root);
         var writer = new Writer(styles, imageHtml ?? (img => ImageTag(img, null)), PageTags.Definitions(root));
         // Outlines, then images outside them
-        var elements = root.Descendants(One + "Outline")
-            .Concat(root.Descendants(One + "Image").Where(i => i.Ancestors(One + "Outline").FirstOrDefault() is null && CallbackId(i) is not null));
-        var placed = SideBySide(root);
+        var elements = root.Descendants(One + "Outline").Concat(PageImages(root));
+        var placed = KeepsPlaces(root);
         foreach (var e in placed ? elements : TopToBottom(elements))
         {
             Place(writer, e, placed, e.Name == One + "Image" ? () => writer.Image(e) : () =>
@@ -94,26 +93,28 @@ internal static class PageHtml
         return $"position:absolute;left:{Points(x)};top:{Points(y)}{width}{z}";
     }
 
-    /// <summary>Whether two outlines with content, or page-level images, share some height, as a note beside its text does.</summary>
+    /// <summary>Whether outlines with content, and page-level images, keep their places: unless they form one column, each below the last.</summary>
     /// <remarks>
-    /// - Then each keeps its place, so a note stays beside its text. Otherwise they flow, top to bottom.
-    /// - Several with one missing a place or height keep their places, as there's nothing to compare.
+    /// - A note beside its text, even one starting below short text, keeps its place.
+    /// - Outlines in one column, often made by accident, flow top to bottom, and read back as one.
+    /// - Several with one missing a place or size keep their places, as there's nothing to compare.
     /// </remarks>
-    internal static bool SideBySide(XElement root)
+    internal static bool KeepsPlaces(XElement root)
     {
-        var spans = root.Elements(One + "Outline").Where(HasContent)
-            .Concat(root.Elements(One + "Image").Where(i => CallbackId(i) is not null))
-            .Select(Span).ToList();
-        if (spans.Count > 1 && spans.Any(s => s is null))
+        var boxes = root.Elements(One + "Outline").Where(HasContent).Concat(PageImages(root)).Select(Box).ToList();
+        if (boxes.Count > 1 && boxes.Any(b => b is null))
         {
             return true;
         }
 
-        for (var i = 0; i < spans.Count; i++)
+        for (var i = 0; i < boxes.Count; i++)
         {
-            for (var j = i + 1; j < spans.Count; j++)
+            for (var j = i + 1; j < boxes.Count; j++)
             {
-                if (spans[i]!.Value.Top < spans[j]!.Value.Bottom && spans[j]!.Value.Top < spans[i]!.Value.Bottom)
+                var (a, b) = (boxes[i]!.Value, boxes[j]!.Value);
+                var sameColumn = a.Left < b.Right && b.Left < a.Right;
+                var sameRows = a.Top < b.Bottom && b.Top < a.Bottom;
+                if (!sameColumn || sameRows)
                 {
                     return true;
                 }
@@ -123,14 +124,20 @@ internal static class PageHtml
         return false;
     }
 
+    /// <summary>Images on the page outside any outline, with an ID to fetch them by.</summary>
+    internal static IEnumerable<XElement> PageImages(XElement root) =>
+        root.Descendants(One + "Image").Where(i => i.Ancestors(One + "Outline").FirstOrDefault() is null && CallbackId(i) is not null);
+
     /// <summary>Outlines and page-level images, top to bottom. Ones with no place come last, in page order.</summary>
     internal static IEnumerable<XElement> TopToBottom(IEnumerable<XElement> elements) =>
         elements.OrderBy(e => ToDouble(e.Element(One + "Position")?.Attribute("y")) ?? double.MaxValue);
 
-    /// <summary>An element's top and bottom on the page, or null when OneNote gave no place or height.</summary>
-    private static (double Top, double Bottom)? Span(XElement element) =>
-        ToDouble(element.Element(One + "Position")?.Attribute("y")) is { } y && ToDouble(element.Element(One + "Size")?.Attribute("height")) is { } height
-            ? (y, y + height)
+    /// <summary>An element's edges on the page, or null when OneNote gave no place or size.</summary>
+    private static (double Left, double Top, double Right, double Bottom)? Box(XElement element) =>
+        element.Element(One + "Position") is { } p && element.Element(One + "Size") is { } s
+        && ToDouble(p.Attribute("x")) is { } x && ToDouble(p.Attribute("y")) is { } y
+        && ToDouble(s.Attribute("width")) is { } width && ToDouble(s.Attribute("height")) is { } height
+            ? (x, y, x + width, y + height)
             : null;
 
     /// <summary>Whether an outline holds text, a tag, an image, a table, or a file. A click on the canvas can leave an empty one behind.</summary>

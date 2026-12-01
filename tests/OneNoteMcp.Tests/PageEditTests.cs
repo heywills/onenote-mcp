@@ -81,6 +81,7 @@ public sealed class PageEditTests : IDisposable
         var text = File.ReadAllText(path);
 
         Assert.DoesNotContain("class=\"outline\"", text);
+        Assert.Contains("<style>", text);
         Assert.True(text.IndexOf("Margin note", StringComparison.Ordinal) < text.IndexOf("Main text", StringComparison.Ordinal));
         Change(path, t => t.Replace("Margin note", "Margin note changed"));
         Edit(path);
