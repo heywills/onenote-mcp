@@ -703,17 +703,17 @@ internal static partial class HtmlToOneNote
 
         private bool IsHeading(XElement oe) => Enumerable.Range(1, 6).Any(level => HasStyle(oe, $"h{level}"));
 
-        /// <summary>
-        /// Whether a Markdown list right after <paramref name="oe"/> nests under it: a heading or a text paragraph, in or out of the quote with the list, with nothing or a list under it.
-        /// </summary>
+        /// <summary>Whether a Markdown list right after <paramref name="oe"/> nests under it.</summary>
         /// <remarks>
         /// - Lines the bullets up with the text, as OneNote users indent by hand
         /// - Not under a list item, task, image, or code line: the list would read as part of it
+        /// - After a list or tasks already nested there, it joins them, unless only one of the two is quoted
         /// - A heading inside a quote holds no quote style, so <see cref="_quotedHeadings"/> tracks it
         /// </remarks>
         private bool OwnsNextList(XElement oe)
         {
-            if (oe.Element(One + "OEChildren") is { } children && children.Elements(One + "OE").LastOrDefault()?.Element(One + "List") is null)
+            if (oe.Element(One + "OEChildren") is { } children
+                && (children.Elements(One + "OE").LastOrDefault() is not { } last || !IsListOrTask(last) || HasStyle(last, "blockquote") != _inQuote))
             {
                 return false;
             }
@@ -725,6 +725,9 @@ internal static partial class HtmlToOneNote
 
             return oe.Elements().All(c => c.Name == One + "T" || c.Name == One + "OEChildren") && !IsEmpty(oe) && !HasStyle(oe, "code") && HasStyle(oe, "blockquote") == _inQuote;
         }
+
+        /// <summary>A list item, or a task: a Markdown task item, which is a checkbox paragraph</summary>
+        private static bool IsListOrTask(XElement oe) => oe.Element(One + "List") is not null || oe.Element(One + "Tag") is not null;
 
         /// <summary>Adds 12 pt of space after each block in <paramref name="container"/>: a paragraph, heading, table, image, list, or code block.</summary>
         /// <param name="inItem">Inside a list item, whose list adds the space after its last line</param>

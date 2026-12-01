@@ -180,12 +180,22 @@ public class HtmlToOneNoteTests
     [InlineData("## Shopping\n\n- a\n- b\n\n1. c", new[] { "a", "b", "c" })]
     [InlineData("Shopping:\n\n- a\n- b\n\n1. c", new[] { "a", "b", "c" })]
     [InlineData("Shopping:\n\n- a\n\n* b", new[] { "a", "", "b" })]
+    [InlineData("## Tasks\n\n- [ ] a\n\n1. b", new[] { "a", "b" })]
     public void NestsBackToBackListsAtTheSameIndent(string markdown, string[] nested)
     {
         var page = Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true);
 
         var top = Assert.Single(page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE"));
         Assert.Equal(nested, top.Element(One + "OEChildren")!.Elements(One + "OE").Select(o => (string?)o.Element(One + "T")));
+    }
+
+    [Theory]
+    [InlineData("## Shopping\n\n- a\n\n> - b")]
+    [InlineData("Shopping:\n\n- a\n\n> - b")]
+    public void KeepsAQuotedListOutOfAnUnquotedNestedList(string markdown)
+    {
+        var top = Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true).Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE");
+        Assert.Equal(["Shopping", "b"], top.Select(o => ((string?)o.Element(One + "T"))!.TrimEnd(':')));
     }
 
     [Theory]
