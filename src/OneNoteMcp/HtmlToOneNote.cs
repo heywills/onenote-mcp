@@ -653,6 +653,13 @@ internal static partial class HtmlToOneNote
         {
             if (fromMarkdown && parent.Elements(One + "OE").LastOrDefault() is { } owner && OwnsNextList(owner))
             {
+                // A list right after one nested here joins it, at the same indent
+                if (owner.Element(One + "OEChildren") is { } nested)
+                {
+                    List(list, nested);
+                    return;
+                }
+
                 var children = new XElement(One + "OEChildren");
                 ListItems(list, children);
                 if (children.HasElements)
@@ -697,7 +704,7 @@ internal static partial class HtmlToOneNote
         private bool IsHeading(XElement oe) => Enumerable.Range(1, 6).Any(level => HasStyle(oe, $"h{level}"));
 
         /// <summary>
-        /// Whether a Markdown list right after <paramref name="oe"/> nests under it: a heading or a text paragraph, in or out of the quote with the list.
+        /// Whether a Markdown list right after <paramref name="oe"/> nests under it: a heading or a text paragraph, in or out of the quote with the list, with nothing or a list under it.
         /// </summary>
         /// <remarks>
         /// - Lines the bullets up with the text, as OneNote users indent by hand
@@ -706,7 +713,7 @@ internal static partial class HtmlToOneNote
         /// </remarks>
         private bool OwnsNextList(XElement oe)
         {
-            if (oe.Element(One + "OEChildren") is not null)
+            if (oe.Element(One + "OEChildren") is { } children && children.Elements(One + "OE").LastOrDefault()?.Element(One + "List") is null)
             {
                 return false;
             }
@@ -716,7 +723,7 @@ internal static partial class HtmlToOneNote
                 return _inQuote || !_quotedHeadings.Contains(oe);
             }
 
-            return oe.Elements().All(c => c.Name == One + "T") && !IsEmpty(oe) && !HasStyle(oe, "code") && HasStyle(oe, "blockquote") == _inQuote;
+            return oe.Elements().All(c => c.Name == One + "T" || c.Name == One + "OEChildren") && !IsEmpty(oe) && !HasStyle(oe, "code") && HasStyle(oe, "blockquote") == _inQuote;
         }
 
         /// <summary>Adds 12 pt of space after each block in <paramref name="container"/>: a paragraph, heading, table, image, list, or code block.</summary>

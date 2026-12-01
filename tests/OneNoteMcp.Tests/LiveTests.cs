@@ -168,9 +168,9 @@ public class LiveTests : IClassFixture<LiveNotebook>
     // What OneNote shows, not what the reader prints: each list restarts at 1, in Arabic numerals.
     [LiveFact]
     public void RestartsEachNumberedListInOneNote() =>
-        // c nests under Text, and e follows code, at the outline's top level with a
+        // c nests under Text. e follows code at the top level, so it takes 1) to restart after a.
         WithPage("# Live numbering test (deleting now)\n\n1. a\n2. b\n\nText\n\n1. c\n2. d\n\n```\ncode\n```\n\n1. e\n   1. nested", pageId =>
-            Assert.Equal(["1.", "2.", "1.", "2.", "1)", "1."],System.Xml.Linq.XElement.Parse(_client.GetPageContent(pageId))
+            Assert.Equal(["1.", "2.", "1.", "2.", "1)", "1."], System.Xml.Linq.XElement.Parse(_client.GetPageContent(pageId))
                 .Descendants(Hierarchy.One + "Number").Select(n => (string?)n.Attribute("text"))));
 
     [LiveFact]

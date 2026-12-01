@@ -177,6 +177,18 @@ public class HtmlToOneNoteTests
     }
 
     [Theory]
+    [InlineData("## Shopping\n\n- a\n- b\n\n1. c", new[] { "a", "b", "c" })]
+    [InlineData("Shopping:\n\n- a\n- b\n\n1. c", new[] { "a", "b", "c" })]
+    [InlineData("Shopping:\n\n- a\n\n* b", new[] { "a", "", "b" })]
+    public void NestsBackToBackListsAtTheSameIndent(string markdown, string[] nested)
+    {
+        var page = Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true);
+
+        var top = Assert.Single(page.Element(One + "Outline")!.Element(One + "OEChildren")!.Elements(One + "OE"));
+        Assert.Equal(nested, top.Element(One + "OEChildren")!.Elements(One + "OE").Select(o => (string?)o.Element(One + "T")));
+    }
+
+    [Theory]
     [InlineData("- [ ] Task\n\n1. a")]
     [InlineData("```\ncode\n```\n\n- a")]
     [InlineData("> Quoted\n\n- a")]
