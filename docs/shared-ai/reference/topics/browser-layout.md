@@ -6,7 +6,7 @@ How a browser shows OneNote's fonts and spacing, checked in Chrome on Windows ag
 
 - Browsers can't use Aptos. Office downloads it to `%LOCALAPPDATA%\Microsoft\FontCache\4\CloudFonts` for its own apps only, and no public font service has it. (probe)
 - Text set to `font-family:Aptos` alone shows in the browser's default font, Times. (probe)
-- OneNote for the web also shows Aptos text in another font, so its layout drifts from the desktop app's. Compare layouts with the desktop app. (probe)
+- OneNote for the web also shows Aptos text in another font, so its layout drifts from the desktop app's. (probe)
 - Calibri, Segoe UI, and Lucida Console come with Windows. (probe)
 
 ## Spacing
@@ -21,5 +21,5 @@ How a browser shows OneNote's fonts and spacing, checked in Chrome on Windows ag
 
 ## OneNote for the web
 
-- A "Copy link to page" web link opens the page for editing. Keys typed there, even Ctrl+F, go into the page. Scroll only. (probe)
+- A "Copy link to page" web link opens the page for editing. Keys typed there, even Ctrl+F, go into the page. (probe)
 - The page is in a cross-origin frame loaded with a sign-in token, so scripts in the outer page can't read it. (probe)

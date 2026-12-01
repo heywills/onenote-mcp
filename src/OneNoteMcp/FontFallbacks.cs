@@ -53,11 +53,16 @@ internal static class FontFallbacks
             ? $"\"{font}\",{(f.Before is null ? "" : $"\"{f.Before}\",")}\"{f.Font} Fallback\",{f.Generic}"
             : $"\"{font}\",{generic}";
 
+    // After the tables it reads, which initialize first
+    private static readonly string CssText = BuildCss();
+
     /// <summary>
     /// - The <c>@font-face</c> rules for every stand-in.
     /// - A rule that gives text set to one of these fonts alone its stack, without changing the inline style the import reads.
     /// </summary>
-    public static string Css()
+    public static string Css() => CssText;
+
+    private static string BuildCss()
     {
         var css = new StringBuilder();
         foreach (var f in Fallbacks)
