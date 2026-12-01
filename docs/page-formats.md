@@ -4,7 +4,7 @@ How the tools read and write pages, and what each format keeps.
 
 ## Reading pages
 
-The read tools save to `outputPath`, an absolute file path, and return the path. Images go full size into a folder next to the page: `page.md` gets `page_images`. Pass `inline=true` to get the page in the response instead, with callback IDs for the image tools.
+The read tools save to `outputPath`, an absolute file path, and return the path. Images go full size into a folder next to the page: `page.md` gets `page_images`. Pass `inline=true` to get the page in the response instead, with callback IDs for the image tools. Results over 10,000 characters fail: HTML's stylesheet alone is about 4,600.
 
 Markdown keeps headings, nested lists, tables, code, inline formatting, links, and images. `format=html` also keeps:
 - Colors, highlights, fonts, and sizes

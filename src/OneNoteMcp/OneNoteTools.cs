@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.Office.Interop.OneNote;
@@ -52,7 +53,11 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
 
     private const string SectionNameDescription = """The name. Can't contain control characters or \ / : * ? " < > | #, or end with a period.""";
 
-    private const string InlineDescription = "Return the content in the response instead of saving a file. Don't pass outputPath with it.";
+    /// <summary>Most characters an inline result can hold, about 2,500 tokens.</summary>
+    /// <remarks>Longer results go past the client's output limit and fill the agent's context. <see cref="InlineDescription"/> states it.</remarks>
+    private const int MaxInlineChars = 10_000;
+
+    private const string InlineDescription = "Return the content in the response instead of saving a file, only for short pages: results over 10,000 characters fail. Don't pass outputPath with it.";
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -118,7 +123,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         }
 
         var html = IsHtml(format, outputPath, nameof(outputPath));
-        return inline ? InlinePage(pageId, html) : SavePage(pageId, outputPath, html, edit);
+        return inline ? Inline(InlinePage(pageId, html)) : SavePage(pageId, outputPath, html, edit);
     }
 
     /// <summary>Saves the page as Markdown or HTML, with its images in a folder next to it: <c>page.md</c> gets <c>page_images</c>.</summary>
@@ -249,7 +254,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         CheckPageOutput(outputPath, inline);
         var html = IsHtml(format, outputPath, nameof(outputPath));
         var pageId = FindPageByLink(link);
-        return inline ? InlinePage(pageId, html) : SavePage(pageId, outputPath, html);
+        return inline ? Inline(InlinePage(pageId, html)) : SavePage(pageId, outputPath, html);
     }
 
     /// <summary>The page's text, headed by its ID and links.</summary>
@@ -268,6 +273,13 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         var comments = string.Concat(present.Select(f => $"<!-- {f.Name}: {f.Value!.Replace("--", "-%2D", StringComparison.Ordinal)} -->\n"));
         return text.Insert(text.IndexOf('\n') + 1, comments);
     }
+
+    /// <summary>The content, if it fits in <see cref="MaxInlineChars"/>.</summary>
+    private static string Inline(string content) =>
+        content.Length <= MaxInlineChars
+            ? content
+            : throw new McpException(string.Create(CultureInfo.InvariantCulture,
+                $"The result is {content.Length:N0} characters, over the {MaxInlineChars:N0} inline limit. Pass outputPath, then Grep or Read the file."));
 
     /// <summary>The page's "Copy link to page" pair. Each is null when OneNote can't give it, so a missing link doesn't fail a read.</summary>
     private (string? WebLink, string? Link) PageLinks(string pageId) =>
@@ -645,7 +657,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     }
 
     private static string Output(string content, string outputPath, bool inline, string pageId) =>
-        inline ? content : ToJson(new { Status = "saved", Path = PageFiles.Write(outputPath, content), PageId = pageId });
+        inline ? Inline(content) : ToJson(new { Status = "saved", Path = PageFiles.Write(outputPath, content), PageId = pageId });
 
     /// <summary>The folder relative image paths resolve against: the input file's, or null for inline content.</summary>
     private static string? ImageFolder(string inputPath) =>

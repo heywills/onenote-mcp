@@ -290,6 +290,32 @@ public sealed class ToolTests : IDisposable
             _tools.GetPage("page", inline: true, format: "html"));
     }
 
+    [Theory]
+    [InlineData("markdown")]
+    [InlineData("html")]
+    public void RefusesALongPageInline(string format)
+    {
+        _oneNote.Hierarchy = (id, scope) => scope == HierarchyScope.hsSections ? Sections("s1") : Pages((id + "-page", "P"));
+        _oneNote.Hyperlink = _ => PageLink(Target);
+        _oneNote.WebHyperlink = _ => "";
+        _oneNote.PageContent = Only("s1-page", FakeOneNote.Page($"<one:OE><one:T><![CDATA[{new string('x', 10_000)}]]></one:T></one:OE>"));
+
+        var message = Assert.Throws<McpException>(() => _tools.GetPage("s1-page", inline: true, format: format)).Message;
+        Assert.Matches(@"^The result is \d{2},\d{3} characters, over the 10,000 inline limit\. Pass outputPath, then Grep or Read the file\.$", message);
+        Assert.StartsWith("The result is", Assert.Throws<McpException>(() => _tools.GetPageByLink(Link, inline: true, format: format)).Message);
+    }
+
+    [Fact]
+    public void RefusesLongRawXmlInline()
+    {
+        _oneNote.PageContent = Only("page", new string('x', 10_000));
+        Assert.Equal(10_000, _tools.GetPageRaw("page", inline: true).Length);
+
+        _oneNote.PageContent = Only("page", new string('x', 10_001));
+        Assert.Equal("The result is 10,001 characters, over the 10,000 inline limit. Pass outputPath, then Grep or Read the file.",
+            Assert.Throws<McpException>(() => _tools.GetPageRaw("page", inline: true)).Message);
+    }
+
     [Fact]
     public void FencesALinkWithBackticksInItsTitle()
     {
