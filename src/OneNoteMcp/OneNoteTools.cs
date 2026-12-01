@@ -23,6 +23,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     private const string PageLinksDescription = """
 
         The result has the page ID and the "Copy link to page" pair: web_link, for OneNote for the web, and link, the onenote: link. Give the user web_link first. A link OneNote can't give is null, or left out inline.
+        Inline, these head the text as lines in Markdown, comments in HTML: remove them before reusing the text, such as in onenote_create_page.
         """;
 
     private const string ImagesDescription = """

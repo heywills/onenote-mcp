@@ -683,9 +683,6 @@ public class LiveTests : IClassFixture<LiveNotebook>
         }
     }
 
-    /// <remarks>
-    /// - A local folder, since COM can't delete a notebook
-    /// </remarks>
     [LiveFact]
     public void ReadsALocalPageWithoutAWebLink()
     {
@@ -714,6 +711,9 @@ public class LiveTests : IClassFixture<LiveNotebook>
         }
     }
 
+    /// <remarks>
+    /// - A local folder, since COM can't delete a notebook
+    /// </remarks>
     [LiveFact]
     public void CreatesAndClosesNotebooks()
     {
