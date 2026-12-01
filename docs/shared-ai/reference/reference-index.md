@@ -19,7 +19,7 @@ Verified facts about the systems this server calls. Details are in each topic.
 - [Last-modified time](topics/last-modified-time.md): API edits never move it, but OneNote moves a new page's on its own; the expected-time guard compares in UTC
 - [Deleting](topics/deleting.md): `DeletePageContent` removes outlines, not paragraphs; Deleted Pages is read-only; deleting in the Recycle Bin is for good
 - [Hierarchy and moves](topics/hierarchy.md): a notebook's `name` is its folder, `nickname` the name OneNote shows; creating and closing notebooks, where OneNote keeps them, personal OneDrive sync, creating sections and groups; an existing name opens the existing one; a page that changes section gets a new ID, but its link's page-id stays
-- [Links](topics/links.md): "Copy link to page" formats, how OneNote stores links, and its auto-links on write
+- [Links](topics/links.md): "Copy link to page" formats and the COM calls that give them, how OneNote stores links, and its auto-links on write
 - [Images](topics/images.md): missing images, recognized text, and what `GetBinaryPageContent` returns
 
 ## Browsers

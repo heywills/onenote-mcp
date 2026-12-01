@@ -254,7 +254,8 @@ public sealed class ToolTests : IDisposable
         _oneNote.PageContent = Only("s2-page", FakeOneNote.Page());
 
         Assert.StartsWith("page_id: `s2-page`", _tools.GetPageByLink(Link, inline: true, format: "markdown"));
-        Assert.Equal(["s1-page", "s2-page"], looked);
+        // Then once more for the result's link
+        Assert.Equal(["s1-page", "s2-page", "s2-page"], looked);
     }
 
     [Fact]
@@ -270,6 +271,33 @@ public sealed class ToolTests : IDisposable
 
         Assert.Contains("Page not found in its section (s1, s2)", Assert.Throws<McpException>(() => _tools.GetPageByLink(Link, inline: true, format: "markdown")).Message);
         Assert.Equal(["s1-page", "s2-page"], looked);
+    }
+
+    [Fact]
+    public void HeadsAnInlinePageWithItsIdAndLinks()
+    {
+        _oneNote.PageContent = Only("page", FakeOneNote.Page());
+        _oneNote.WebHyperlink = _ => "https://x.test/_layouts/Doc.aspx?wd=target(S.one|A/P--Q|B/)";
+        _oneNote.Hyperlink = _ => "onenote:https://x.test/S.one#P--Q&page-id={B}&end";
+
+        Assert.StartsWith("page_id: `page`\nweb_link: `https://x.test/_layouts/Doc.aspx?wd=target(S.one|A/P--Q|B/)`\nlink: `onenote:https://x.test/S.one#P--Q&page-id={B}&end`\n\n# P",
+            _tools.GetPage("page", inline: true, format: "markdown"));
+        // A comment can't hold "--"
+        Assert.StartsWith("<!DOCTYPE html>\n<!-- page_id: page -->\n<!-- web_link: https://x.test/_layouts/Doc.aspx?wd=target(S.one|A/P-%2DQ|B/) -->\n<!-- link: onenote:https://x.test/S.one#P-%2DQ&page-id={B}&end -->\n<html>",
+            _tools.GetPage("page", inline: true, format: "html"));
+    }
+
+    [Fact]
+    public void ReadsAPageWhoseLinkOneNoteCantGive()
+    {
+        _oneNote.PageContent = Only("page", FakeOneNote.Page());
+        _oneNote.WebHyperlink = _ => throw new McpException("No web link");
+        _oneNote.Hyperlink = _ => "onenote:x";
+
+        Assert.StartsWith("page_id: `page`\nlink: `onenote:x`\n\n# P", _tools.GetPage("page", inline: true, format: "markdown"));
+        var saved = Save("page.md");
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("web_link").ValueKind);
+        Assert.Equal("onenote:x", saved.GetProperty("link").GetString());
     }
 
     [Fact]

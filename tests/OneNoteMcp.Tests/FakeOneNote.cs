@@ -7,7 +7,8 @@ namespace OneNoteMcp.Tests;
 /// Stands in for OneNote. Each call runs a handler a test sets.
 /// </summary>
 /// <remarks>
-/// - Reads and <c>CreateNewPage</c> fail the test until set, with an error the tools never swallow, so a forgotten handler can't pass as a OneNote failure.
+/// - Links default to none, so every page read needn't set them.
+/// - Other reads and <c>CreateNewPage</c> fail the test until set, with an error the tools never swallow, so a forgotten handler can't pass as a OneNote failure.
 /// - Updates and deletes succeed by default, and are recorded.
 /// - To simulate a OneNote failure, a handler throws <see cref="McpException"/>.
 /// </remarks>
@@ -23,7 +24,7 @@ internal sealed class FakeOneNote : IOneNoteClient
 
     public Func<string, string, string> Find { get; set; } = (_, _) => throw NotSet("FindPages");
 
-    public Func<string, string> Hyperlink { get; set; } = _ => throw NotSet("GetHyperlink");
+    public Func<string, string> Hyperlink { get; set; } = _ => "";
 
     public Func<string, string> NewPage { get; set; } = _ => throw NotSet("CreateNewPage");
 
@@ -54,6 +55,10 @@ internal sealed class FakeOneNote : IOneNoteClient
     public string FindPages(string query, string startNodeId = "") => Find(query, startNodeId);
 
     public string GetHyperlink(string objectId) => Hyperlink(objectId);
+
+    public Func<string, string> WebHyperlink { get; set; } = _ => "";
+
+    public string GetWebHyperlink(string objectId) => WebHyperlink(objectId);
 
     public string CreateNewPage(string sectionId) => NewPage(sectionId);
 

@@ -18,6 +18,11 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Save a page as Markdown or HTML to outputPath, with its images in a folder next to it, linked from the page: page.md or page.html gets page_images.
         Or return it with inline=true, where images carry callback IDs for onenote_get_image: listed as [Image N] in Markdown, data-callback-id in HTML.
         Pass format, unless outputPath ends in .md, .html, or .htm.
+        """ + PageLinksDescription;
+
+    private const string PageLinksDescription = """
+
+        The result has the page ID and the "Copy link to page" pair: web_link, for OneNote for the web, and link, the onenote: link. Give the user web_link first. A link OneNote can't give is null, or left out inline.
         """;
 
     private const string ImagesDescription = """
@@ -112,7 +117,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         }
 
         var html = IsHtml(format, outputPath, nameof(outputPath));
-        return inline ? PageText(pageId, html) : SavePage(pageId, outputPath, html, edit);
+        return inline ? InlinePage(pageId, html) : SavePage(pageId, outputPath, html, edit);
     }
 
     /// <summary>Saves the page as Markdown or HTML, with its images in a folder next to it: <c>page.md</c> gets <c>page_images</c>.</summary>
@@ -137,11 +142,15 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         };
 
         var content = Render(Markup, id => saved[id].Problem is not null).Content;
+        var path = PageFiles.Write(outputPath, content);
+        var (webLink, link) = PageLinks(pageId);
         return ToJson(new
         {
             Status = "saved",
-            Path = PageFiles.Write(outputPath, content),
+            Path = path,
             PageId = pageId,
+            WebLink = webLink,
+            Link = link,
             Images = saved.Values.Count(s => s.Problem is null),
             MissingImages = saved.Values.Count(s => s.Problem is not null),
         });
@@ -227,9 +236,9 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     [Description("""
         Get a page as Markdown or HTML from its OneNote "Copy link to page" link.
         Accepts the onenote: link, the https://.../_layouts/Doc.aspx web link, or both pasted together.
-        The notebook must be open in OneNote desktop. Saves to outputPath with its images, like onenote_get_page, or returns it with inline=true. Either way, the result has the page ID for follow-up calls.
+        The notebook must be open in OneNote desktop. Saves to outputPath with its images, like onenote_get_page, or returns it with inline=true.
         Pass format, unless outputPath ends in .md, .html, or .htm.
-        """)]
+        """ + PageLinksDescription)]
     public string GetPageByLink(
         [Description("The link, or both links, from \"Copy link to page\"")] string link,
         [Description(OutputPathDescription)] string outputPath = "",
@@ -239,14 +248,41 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         CheckPageOutput(outputPath, inline);
         var html = IsHtml(format, outputPath, nameof(outputPath));
         var pageId = FindPageByLink(link);
-        if (!inline)
+        return inline ? InlinePage(pageId, html) : SavePage(pageId, outputPath, html);
+    }
+
+    /// <summary>The page's text, headed by its ID and links.</summary>
+    private string InlinePage(string pageId, bool html)
+    {
+        var text = PageText(pageId, html);
+        var (webLink, link) = PageLinks(pageId);
+        (string Name, string? Value)[] fields = [("page_id", pageId), ("web_link", webLink), ("link", link)];
+        var present = fields.Where(f => f.Value is not null).ToList();
+        if (!html)
         {
-            return SavePage(pageId, outputPath, html);
+            return string.Concat(present.Select(f => $"{f.Name}: `{f.Value}`\n")) + $"\n{text}";
         }
 
-        // In HTML, a comment after the doctype, so the page stays valid HTML
-        var text = PageText(pageId, html);
-        return html ? text.Insert(text.IndexOf('\n') + 1, $"<!-- page_id: {pageId} -->\n") : $"page_id: `{pageId}`\n\n{text}";
+        // Comments after the doctype, so the page stays valid HTML. A comment can't hold "--".
+        var comments = string.Concat(present.Select(f => $"<!-- {f.Name}: {f.Value!.Replace("--", "-%2D", StringComparison.Ordinal)} -->\n"));
+        return text.Insert(text.IndexOf('\n') + 1, comments);
+    }
+
+    /// <summary>The page's "Copy link to page" pair. Each is null when OneNote can't give it, so a missing link doesn't fail a read.</summary>
+    private (string? WebLink, string? Link) PageLinks(string pageId) =>
+        (TryLink(oneNote.GetWebHyperlink, pageId), TryLink(oneNote.GetHyperlink, pageId));
+
+    private static string? TryLink(Func<string, string> getLink, string objectId)
+    {
+        try
+        {
+            var link = getLink(objectId);
+            return string.IsNullOrEmpty(link) ? null : link;
+        }
+        catch (McpException)
+        {
+            return null;
+        }
     }
 
     private string FindPageByLink(string link)

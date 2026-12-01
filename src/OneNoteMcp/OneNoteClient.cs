@@ -52,6 +52,10 @@ internal sealed class OneNoteClient : IOneNoteClient
         Call(app => { app.GetHyperlinkToObject(objectId, "", out string link); return link; });
 
     /// <inheritdoc/>
+    public string GetWebHyperlink(string objectId) =>
+        Call(app => { app.GetWebHyperlinkToObject(objectId, "", out string link); return link; });
+
+    /// <inheritdoc/>
     public string CreateNewPage(string sectionId) =>
         Call(app => { app.CreateNewPage(sectionId, out string pageId, NewPageStyle.npsBlankPageWithTitle); return pageId; });
 

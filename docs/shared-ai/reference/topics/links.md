@@ -9,6 +9,10 @@ It gives two links:
 
 Facts:
 
+- `GetHyperlinkToObject` gives the first link, `GetWebHyperlinkToObject` the second. (test: `OpensPageByLink`)
+- The page XML can't build the web link: its `wdpartid` and `wdsectionfileid` aren't in it. (probe)
+- Unverified: what `GetWebHyperlinkToObject` does for a local notebook.
+
 - The title in the link drops `&` and `#`. A page titled "Q&A #1 50% done" gets `#QA%201 50% done`, and the link still opens it. (test: `FollowsAPageLinkReadFromAPage`)
 - The title after `#` can hold raw spaces. (probe)
 - In a local notebook, the first link is `onenote:///\\HOST\…\Section.one#…`. It can name the folder through a share, such as `\\HOST\Users` for `C:\Users`, and drop the backslash after the share (`\\HOST\Usersname\…`), so it doesn't match the section's `path`. (probe)
