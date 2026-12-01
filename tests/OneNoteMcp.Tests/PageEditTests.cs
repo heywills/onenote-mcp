@@ -73,6 +73,21 @@ public sealed class PageEditTests : IDisposable
     }
 
     [Fact]
+    public void ListsStackedOutlinesTopToBottomInHtml()
+    {
+        // The note sits above the main text, but comes after it in the XML
+        _page = _page.Replace("""<one:Position x="400" y="80" z="1"/>""", """<one:Position x="36" y="40" z="1"/>""");
+        var path = Save("html");
+        var text = File.ReadAllText(path);
+
+        Assert.DoesNotContain("class=\"outline\"", text);
+        Assert.True(text.IndexOf("Margin note", StringComparison.Ordinal) < text.IndexOf("Main text", StringComparison.Ordinal));
+        Change(path, t => t.Replace("Margin note", "Margin note changed"));
+        Edit(path);
+        Assert.Equal("note", Update().Element(One + "Outline")!.Attribute("objectID")!.Value);
+    }
+
+    [Fact]
     public void ChangesNothingWhenTheFileIsUnchanged()
     {
         var result = Edit(Save());

@@ -47,9 +47,9 @@ internal static partial class PageEditFile
             return imageMarkup?.Invoke(image) ?? (html ? PageHtml.ImageTag(image, null) : $"[Image {image.Index}]");
         }
 
-        var objects = Objects(root).ToList();
-        // As PageHtml places them: only when outlines sit side by side
+        // As PageHtml places and orders them: in place when outlines sit side by side, otherwise top to bottom
         var placed = html && PageHtml.SideBySide(root);
+        var objects = (html && !placed ? PageHtml.TopToBottom(Objects(root)) : Objects(root)).ToList();
         var body = new StringBuilder();
         foreach (var e in objects)
         {

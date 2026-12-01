@@ -24,28 +24,19 @@ internal static class PageHtml
         var root = XElement.Parse(xml);
         var (title, styles) = PageMarkdown.Parts(root);
         var writer = new Writer(styles, imageHtml ?? (img => ImageTag(img, null)), PageTags.Definitions(root));
-        var outlines = root.Descendants(One + "Outline").ToList();
+        // Outlines, then images outside them
+        var elements = root.Descendants(One + "Outline")
+            .Concat(root.Descendants(One + "Image").Where(i => i.Ancestors(One + "Outline").FirstOrDefault() is null && CallbackId(i) is not null));
         var placed = SideBySide(root);
-        if (!placed && outlines.All(o => Span(o) is not null))
+        foreach (var e in placed ? elements : TopToBottom(elements))
         {
-            outlines = [.. outlines.OrderBy(o => Span(o)!.Value.Top)];
-        }
-
-        foreach (var outline in outlines)
-        {
-            Place(writer, outline, placed, () =>
+            Place(writer, e, placed, e.Name == One + "Image" ? () => writer.Image(e) : () =>
             {
-                foreach (var children in outline.Elements(One + "OEChildren"))
+                foreach (var children in e.Elements(One + "OEChildren"))
                 {
                     writer.Blocks(children);
                 }
             });
-        }
-
-        // Images outside outlines, at their own places when the outlines have theirs
-        foreach (var img in root.Descendants(One + "Image").Where(i => i.Ancestors(One + "Outline").FirstOrDefault() is null && CallbackId(i) is not null))
-        {
-            Place(writer, img, placed, () => writer.Image(img));
         }
 
         var html = $"""
@@ -106,17 +97,23 @@ internal static class PageHtml
     /// <summary>Whether two outlines with content, or page-level images, share some height, as a note beside its text does.</summary>
     /// <remarks>
     /// - Then each keeps its place, so a note stays beside its text. Otherwise they flow, top to bottom.
+    /// - Several with one missing a place or height keep their places, as there's nothing to compare.
     /// </remarks>
     internal static bool SideBySide(XElement root)
     {
         var spans = root.Elements(One + "Outline").Where(HasContent)
             .Concat(root.Elements(One + "Image").Where(i => CallbackId(i) is not null))
-            .Select(Span).OfType<(double Top, double Bottom)>().ToList();
+            .Select(Span).ToList();
+        if (spans.Count > 1 && spans.Any(s => s is null))
+        {
+            return true;
+        }
+
         for (var i = 0; i < spans.Count; i++)
         {
             for (var j = i + 1; j < spans.Count; j++)
             {
-                if (spans[i].Top < spans[j].Bottom && spans[j].Top < spans[i].Bottom)
+                if (spans[i]!.Value.Top < spans[j]!.Value.Bottom && spans[j]!.Value.Top < spans[i]!.Value.Bottom)
                 {
                     return true;
                 }
@@ -125,6 +122,10 @@ internal static class PageHtml
 
         return false;
     }
+
+    /// <summary>Outlines and page-level images, top to bottom. Ones with no place come last, in page order.</summary>
+    internal static IEnumerable<XElement> TopToBottom(IEnumerable<XElement> elements) =>
+        elements.OrderBy(e => ToDouble(e.Element(One + "Position")?.Attribute("y")) ?? double.MaxValue);
 
     /// <summary>An element's top and bottom on the page, or null when OneNote gave no place or height.</summary>
     private static (double Top, double Bottom)? Span(XElement element) =>

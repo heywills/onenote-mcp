@@ -30,7 +30,8 @@ internal static partial class PageStyleSheet
     /// - Cell text starts at the top, as in OneNote.
     /// </summary>
     private const string Fixed = """
-        p,h1,h2,h3,h4,h5,h6,ul,ol,pre,blockquote,table{margin-top:0;margin-bottom:0}
+        p,h1,h2,h3,h4,h5,h6,ul,ol,pre,table{margin-top:0;margin-bottom:0}
+        blockquote{margin:0}
         ul,ol{padding-left:24pt}
         div.indent>ul,div.indent>ol{padding-left:0}
         body{overflow-wrap:break-word}
@@ -81,9 +82,10 @@ internal static partial class PageStyleSheet
         }
 
         // Headings are bold in a browser, but not always in OneNote
-        if (name[0] == 'h')
+        var bold = (string?)def.Attribute("bold") == "true";
+        if (bold || name[0] == 'h')
         {
-            declarations.Add($"font-weight:{((string?)def.Attribute("bold") == "true" ? "bold" : "normal")}");
+            declarations.Add($"font-weight:{(bold ? "bold" : "normal")}");
         }
 
         if ((string?)def.Attribute("italic") == "true")

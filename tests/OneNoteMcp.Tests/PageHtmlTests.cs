@@ -33,7 +33,7 @@ public class PageHtmlTests
             <one:Page xmlns:one="{One}" name="P">
               <one:QuickStyleDef index="0" name="p" fontColor="automatic" font="Aptos" fontSize="11.0" spaceBefore="0.0" spaceAfter="0.0"/>
               <one:QuickStyleDef index="1" name="h2" fontColor="#2E75B5" font="Aptos" fontSize="14.0" spaceAfter="6.0"/>
-              <one:QuickStyleDef index="2" name="code" font="Lucida Console" fontSize="9.0"/>
+              <one:QuickStyleDef index="2" name="code" font="Lucida Console" fontSize="9.0" bold="true"/>
               <one:QuickStyleDef index="3" name="h1" font="x&quot;;color:red" fontSize="16.0" bold="true" italic="true"/>
               <one:QuickStyleDef index="4" name="p" font="Times New Roman" fontSize="20.0"/>
               <one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
@@ -43,7 +43,8 @@ public class PageHtmlTests
         // Zero margins first, so a def's spacing wins. Fonts get their stand-ins. An unsafe font name falls back to the generic family. The first def of a name wins.
         Assert.Contains("""
             [style*="font-family:Lucida Console;" i],[style$="font-family:Lucida Console" i],[style*="font-family:'Lucida Console'" i],[style*='font-family:"Lucida Console"' i]{font-family:"Lucida Console","Lucida Console Fallback",monospace!important}
-            p,h1,h2,h3,h4,h5,h6,ul,ol,pre,blockquote,table{margin-top:0;margin-bottom:0}
+            p,h1,h2,h3,h4,h5,h6,ul,ol,pre,table{margin-top:0;margin-bottom:0}
+            blockquote{margin:0}
             ul,ol{padding-left:24pt}
             div.indent>ul,div.indent>ol{padding-left:0}
             body{overflow-wrap:break-word}
@@ -52,7 +53,7 @@ public class PageHtmlTests
             body{font-family:"Aptos","Aptos Fallback",sans-serif;font-size:11pt}
             h2{font-family:"Aptos","Aptos Fallback",sans-serif;font-size:14pt;color:#2E75B5;font-weight:normal}
             h2{margin-bottom:6pt}
-            pre{font-family:"Lucida Console","Lucida Console Fallback",monospace;font-size:9pt}
+            pre{font-family:"Lucida Console","Lucida Console Fallback",monospace;font-size:9pt;font-weight:bold}
             h1{font-family:sans-serif;font-size:16pt;font-weight:bold;font-style:italic}
             </style>
             </head>
@@ -253,17 +254,32 @@ public class PageHtmlTests
     [Fact]
     public void FlowsStackedOutlinesTopToBottom()
     {
-        // The lower outline comes first in the XML. The image sits beside neither outline.
+        // The lower outline comes first in the XML, and the image between them last. One outline has no place.
         var html = PageHtml.Convert($"""
             <one:Page xmlns:one="{One}" name="P"><one:Title><one:OE><one:T>title</one:T></one:OE></one:Title>
+              <one:Outline><one:OEChildren><one:OE><one:T></one:T></one:OE></one:OEChildren></one:Outline>
               <one:Outline><one:Position x="400" y="200" z="1"/><one:Size width="100" height="20"/><one:OEChildren><one:OE><one:T>Lower</one:T></one:OE></one:OEChildren></one:Outline>
-              <one:Outline><one:Position x="36" y="86" z="0"/><one:Size width="100" height="114"/><one:OEChildren><one:OE><one:T>Upper</one:T></one:OE></one:OEChildren></one:Outline>
-              <one:Image><one:Position x="36" y="300" z="2"/><one:Size width="50" height="40"/><one:CallbackID callbackID="cb"/></one:Image>
+              <one:Outline><one:Position x="36" y="86" z="0"/><one:Size width="100" height="50"/><one:OEChildren><one:OE><one:T>Upper</one:T></one:OE></one:OEChildren></one:Outline>
+              <one:Image><one:Position x="36" y="150" z="2"/><one:Size width="50" height="40"/><one:CallbackID callbackID="cb"/></one:Image>
             </one:Page>
             """).Html;
 
         Assert.DoesNotContain("class=\"outline\"", html);
-        Assert.Contains("<p>Upper</p>\n<p>Lower</p>\n<p><img", html);
+        Assert.Contains("<p>Upper</p>\n<p><img data-callback-id=\"cb\" alt=\"Image 1\" style=\"width:50pt;height:40pt\"></p>\n<p>Lower</p>\n<p><br></p>", html);
+    }
+
+    [Fact]
+    public void PlacesOutlinesItCantCompare()
+    {
+        // The note has no height, so nothing says it sits below the text
+        var page = XElement.Parse($"""
+            <one:Page xmlns:one="{One}" name="P">
+              <one:Outline><one:Position x="36" y="86" z="0"/><one:Size width="100" height="20"/><one:OEChildren><one:OE><one:T>Text</one:T></one:OE></one:OEChildren></one:Outline>
+              <one:Outline><one:Position x="400" y="300" z="1"/><one:OEChildren><one:OE><one:T>Note</one:T></one:OE></one:OEChildren></one:Outline>
+            </one:Page>
+            """);
+
+        Assert.True(PageHtml.SideBySide(page));
     }
 
     [Fact]
