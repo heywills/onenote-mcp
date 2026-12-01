@@ -192,13 +192,7 @@ public class LiveTests : IClassFixture<LiveNotebook>
             var (webLink, link) = (_client.GetWebHyperlink(pageId), _client.GetHyperlink(pageId));
             Assert.Matches(@"^https://[^ ]+/_layouts/[^ ]*Doc\.aspx\?", webLink);
             Assert.StartsWith($"page_id: `{pageId}`\nweb_link: `{webLink}`\nlink: `{link}`\n\n# Live link -- test", _tools.GetPageByLink(webLink, inline: true, format: "markdown"));
-
-            // An HTML comment can't hold "--", and the escaped links still open the page
-            var (webComment, linkComment) = (webLink.Replace("--", "-%2D"), link.Replace("--", "-%2D"));
-            Assert.NotEqual(link, linkComment);
-            Assert.StartsWith($"<!DOCTYPE html>\n<!-- page_id: {pageId} -->\n<!-- web_link: {webComment} -->\n<!-- link: {linkComment} -->\n<html>", _tools.GetPageByLink(link, inline: true, format: "html"));
-            Assert.StartsWith($"page_id: `{pageId}`", _tools.GetPageByLink(webComment, inline: true, format: "markdown"));
-            Assert.StartsWith($"page_id: `{pageId}`", _tools.GetPageByLink(linkComment, inline: true, format: "markdown"));
+            Assert.StartsWith($"page_id: `{pageId}`", _tools.GetPageByLink(link, inline: true));
         });
 
     [LiveFact]
@@ -941,9 +935,28 @@ public class LiveTests : IClassFixture<LiveNotebook>
 
     private string SectionId() => _notebook.SectionId;
 
-    /// <summary>The page from onenote_get_page with inline=true, without the ID and link header, so pages compare by content.</summary>
-    private string PageText(string pageId, string format = "markdown") =>
-        Regex.Replace(_tools.GetPage(pageId, inline: true, format: format), format == "html"
-            ? @"(?m)^<!-- (page_id|web_link|link): [^\n]* -->\n"
-            : @"\A((page_id|web_link|link): [^\n]*\n)+\n", "");
+    /// <summary>The page from onenote_get_page, without the inline ID and link header, so pages compare by content.</summary>
+    /// <remarks>HTML is saved to a file and read back: inline is Markdown only.</remarks>
+    private string PageText(string pageId, string format = "markdown")
+    {
+        if (format != "html")
+        {
+            return Regex.Replace(_tools.GetPage(pageId, inline: true, format: format), @"\A((page_id|web_link|link): [^\n]*\n)+\n", "");
+        }
+
+        var folder = Path.Combine(Path.GetTempPath(), $"onenote-mcp-test-{Guid.NewGuid():N}");
+        try
+        {
+            var page = Path.Combine(folder, "page.html");
+            _tools.GetPage(pageId, page);
+            return File.ReadAllText(page);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
 }
