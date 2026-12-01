@@ -25,6 +25,9 @@ internal interface IOneNoteClient
     /// <summary>The <c>onenote:</c> link to a page, section, or notebook.</summary>
     string GetHyperlink(string objectId);
 
+    /// <summary>The <c>https:</c> link to a page, section, or notebook, which opens in OneNote for the web.</summary>
+    string GetWebHyperlink(string objectId);
+
     /// <summary>A new blank page with a title. Returns its ID.</summary>
     string CreateNewPage(string sectionId);
 

@@ -905,7 +905,7 @@ internal static partial class PageMarkdown
     /// <summary>
     /// Inline code, with a longer fence when the code holds backticks.
     /// </summary>
-    private static string CodeSpan(string code)
+    internal static string CodeSpan(string code)
     {
         var core = code.Trim();
         if (core.Length == 0)

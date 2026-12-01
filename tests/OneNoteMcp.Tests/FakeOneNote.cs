@@ -55,6 +55,13 @@ internal sealed class FakeOneNote : IOneNoteClient
 
     public string GetHyperlink(string objectId) => Hyperlink(objectId);
 
+    public Func<string, string> WebHyperlink { get; set; } = _ => throw NotSet("GetWebHyperlink");
+
+    public string GetWebHyperlink(string objectId) => WebHyperlink(objectId);
+
+    /// <summary>For tests that read a page but don't check its links.</summary>
+    public void NoLinks() => (Hyperlink, WebHyperlink) = (_ => "", _ => "");
+
     public string CreateNewPage(string sectionId) => NewPage(sectionId);
 
     public void UpdatePageContent(string xml, DateTime expectedLastModified = default)

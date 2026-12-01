@@ -9,10 +9,14 @@ It gives two links:
 
 Facts:
 
+- `GetHyperlinkToObject` gives the first link, `GetWebHyperlinkToObject` the second. (test: `OpensPageByLink`)
+- The page XML can't build the web link: its `wdpartid` and `wdsectionfileid` aren't in it. (probe)
+- In a local notebook, `GetWebHyperlinkToObject` returns an empty string, without an error. (test: `ReadsALocalPageWithoutAWebLink`)
+- The title in either link can hold `--`. Written as `-%2D`, SharePoint's redirect turns it back into `--`, so the link opens the same URL. (probe) Unverified: OneNote desktop opening an `onenote:` link with `-%2D`.
 - The title in the link drops `&` and `#`. A page titled "Q&A #1 50% done" gets `#QA%201 50% done`, and the link still opens it. (test: `FollowsAPageLinkReadFromAPage`)
 - The title after `#` can hold raw spaces. (probe)
 - In a local notebook, the first link is `onenote:///\\HOST\…\Section.one#…`. It can name the folder through a share, such as `\\HOST\Users` for `C:\Users`, and drop the backslash after the share (`\\HOST\Usersname\…`), so it doesn't match the section's `path`. (probe)
-- `onenote_get_page_by_link` reads only web links. (probe)
+- `onenote_get_page_by_link` reads only links to notebooks on the web, not local ones. (probe)
 - The `page-id` survives a move to another section. See [Hierarchy and moves](hierarchy.md). (test: `MovesPagesBetweenSections`)
 
 ## How OneNote stores links

@@ -139,6 +139,7 @@ public sealed class ToolTests : IDisposable
     [Fact]
     public void SavesPagesWithImagesItCantRead()
     {
+        _oneNote.NoLinks();
         _oneNote.PageContent = Only("page", FakeOneNote.Page(Image("cb1", "Rental\nOptions") + Image("cb2")));
         _oneNote.Image = ImagesOf("page", id => id == "cb1" ? throw new McpException("OneNote returned no image data.") : Png);
 
@@ -154,6 +155,7 @@ public sealed class ToolTests : IDisposable
     [Fact]
     public void SavesPagesWhenAnImageCantBeWritten()
     {
+        _oneNote.NoLinks();
         _oneNote.PageContent = Only("page", FakeOneNote.Page(Image("cb1", "Q&A")));
         _oneNote.Image = ImagesOf("page", _ => Png);
         // A file where the image folder goes
@@ -251,10 +253,12 @@ public sealed class ToolTests : IDisposable
             looked.Add(id);
             return PageLink(id == "s2-page" ? Target : Other);
         };
+        _oneNote.WebHyperlink = _ => "";
         _oneNote.PageContent = Only("s2-page", FakeOneNote.Page());
 
         Assert.StartsWith("page_id: `s2-page`", _tools.GetPageByLink(Link, inline: true, format: "markdown"));
-        Assert.Equal(["s1-page", "s2-page"], looked);
+        // Then once more for the result's link
+        Assert.Equal(["s1-page", "s2-page", "s2-page"], looked);
     }
 
     [Fact]
@@ -273,8 +277,46 @@ public sealed class ToolTests : IDisposable
     }
 
     [Fact]
+    public void HeadsAnInlinePageWithItsIdAndLinks()
+    {
+        _oneNote.PageContent = Only("page", FakeOneNote.Page());
+        _oneNote.WebHyperlink = _ => "https://x.test/_layouts/Doc.aspx?wd=target(S.one|A/P--Q|B/)";
+        _oneNote.Hyperlink = _ => "onenote:https://x.test/S.one#P--Q&page-id={B}&end";
+
+        Assert.StartsWith("page_id: `page`\nweb_link: `https://x.test/_layouts/Doc.aspx?wd=target(S.one|A/P--Q|B/)`\nlink: `onenote:https://x.test/S.one#P--Q&page-id={B}&end`\n\n# P",
+            _tools.GetPage("page", inline: true, format: "markdown"));
+        // A comment can't hold "--"
+        Assert.StartsWith("<!DOCTYPE html>\n<!-- page_id: page -->\n<!-- web_link: https://x.test/_layouts/Doc.aspx?wd=target(S.one|A/P-%2DQ|B/) -->\n<!-- link: onenote:https://x.test/S.one#P-%2DQ&page-id={B}&end -->\n<html>",
+            _tools.GetPage("page", inline: true, format: "html"));
+    }
+
+    [Fact]
+    public void FencesALinkWithBackticksInItsTitle()
+    {
+        _oneNote.PageContent = Only("page", FakeOneNote.Page());
+        _oneNote.WebHyperlink = _ => "";
+        _oneNote.Hyperlink = _ => "onenote:x#Run `dotnet test`&end";
+
+        Assert.StartsWith("page_id: `page`\nlink: ``onenote:x#Run `dotnet test`&end``\n\n# P", _tools.GetPage("page", inline: true, format: "markdown"));
+    }
+
+    [Fact]
+    public void ReadsAPageWhoseLinkOneNoteCantGive()
+    {
+        _oneNote.PageContent = Only("page", FakeOneNote.Page());
+        _oneNote.WebHyperlink = _ => throw new McpException("No web link");
+        _oneNote.Hyperlink = _ => "onenote:x";
+
+        Assert.StartsWith("page_id: `page`\nlink: `onenote:x`\n\n# P", _tools.GetPage("page", inline: true, format: "markdown"));
+        var saved = Save("page.md");
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("web_link").ValueKind);
+        Assert.Equal("onenote:x", saved.GetProperty("link").GetString());
+    }
+
+    [Fact]
     public void ListsImageCallbackIdsInline()
     {
+        _oneNote.NoLinks();
         _oneNote.PageContent = Only("page", FakeOneNote.Page(Image("cb1") + Image("cb2", "a[1] *b*")));
 
         Assert.EndsWith("**Image References:**\n- [Image 1]: callback_id=`cb1`\n- [Image 2]: callback_id=`cb2` text: \"a[1\\] \\*b\\*\"\n",
