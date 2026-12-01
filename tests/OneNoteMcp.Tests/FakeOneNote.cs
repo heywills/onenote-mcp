@@ -7,8 +7,7 @@ namespace OneNoteMcp.Tests;
 /// Stands in for OneNote. Each call runs a handler a test sets.
 /// </summary>
 /// <remarks>
-/// - Links default to none, so every page read needn't set them.
-/// - Other reads and <c>CreateNewPage</c> fail the test until set, with an error the tools never swallow, so a forgotten handler can't pass as a OneNote failure.
+/// - Reads and <c>CreateNewPage</c> fail the test until set, with an error the tools never swallow, so a forgotten handler can't pass as a OneNote failure.
 /// - Updates and deletes succeed by default, and are recorded.
 /// - To simulate a OneNote failure, a handler throws <see cref="McpException"/>.
 /// </remarks>
@@ -24,7 +23,7 @@ internal sealed class FakeOneNote : IOneNoteClient
 
     public Func<string, string, string> Find { get; set; } = (_, _) => throw NotSet("FindPages");
 
-    public Func<string, string> Hyperlink { get; set; } = _ => "";
+    public Func<string, string> Hyperlink { get; set; } = _ => throw NotSet("GetHyperlink");
 
     public Func<string, string> NewPage { get; set; } = _ => throw NotSet("CreateNewPage");
 
@@ -56,9 +55,12 @@ internal sealed class FakeOneNote : IOneNoteClient
 
     public string GetHyperlink(string objectId) => Hyperlink(objectId);
 
-    public Func<string, string> WebHyperlink { get; set; } = _ => "";
+    public Func<string, string> WebHyperlink { get; set; } = _ => throw NotSet("GetWebHyperlink");
 
     public string GetWebHyperlink(string objectId) => WebHyperlink(objectId);
+
+    /// <summary>For tests that read a page but don't check its links.</summary>
+    public void NoLinks() => (Hyperlink, WebHyperlink) = (_ => "", _ => "");
 
     public string CreateNewPage(string sectionId) => NewPage(sectionId);
 

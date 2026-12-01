@@ -32,6 +32,7 @@ public sealed class PageEditTests : IDisposable
     public PageEditTests()
     {
         _tools = new(_oneNote);
+        _oneNote.NoLinks();
         _oneNote.Hierarchy = (id, scope) => id == "page" && scope == HierarchyScope.hsSelf
             ? $"""<one:Page xmlns:one="{FakeOneNote.Ns}" ID="page" name="Plan"/>"""
             : throw new InvalidOperationException($"Unexpected {id} {scope}");

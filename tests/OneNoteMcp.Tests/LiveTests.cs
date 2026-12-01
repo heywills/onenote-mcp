@@ -187,12 +187,18 @@ public class LiveTests : IClassFixture<LiveNotebook>
 
     [LiveFact]
     public void OpensPageByLink() =>
-        WithPage("# Live link test (deleting now)\n\nBody", pageId =>
+        WithPage("# Live link -- test (deleting now)\n\nBody", pageId =>
         {
             var (webLink, link) = (_client.GetWebHyperlink(pageId), _client.GetHyperlink(pageId));
             Assert.Matches(@"^https://[^ ]+/_layouts/[^ ]*Doc\.aspx\?", webLink);
-            Assert.StartsWith($"page_id: `{pageId}`\nweb_link: `{webLink}`\nlink: `{link}`\n\n# Live link test", _tools.GetPageByLink(webLink, inline: true, format: "markdown"));
-            Assert.StartsWith($"<!DOCTYPE html>\n<!-- page_id: {pageId} -->\n<!-- web_link: {webLink} -->\n<!-- link: {link} -->\n<html>", _tools.GetPageByLink(link, inline: true, format: "html"));
+            Assert.StartsWith($"page_id: `{pageId}`\nweb_link: `{webLink}`\nlink: `{link}`\n\n# Live link -- test", _tools.GetPageByLink(webLink, inline: true, format: "markdown"));
+
+            // An HTML comment can't hold "--", and the escaped links still open the page
+            var (webComment, linkComment) = (webLink.Replace("--", "-%2D"), link.Replace("--", "-%2D"));
+            Assert.NotEqual(link, linkComment);
+            Assert.StartsWith($"<!DOCTYPE html>\n<!-- page_id: {pageId} -->\n<!-- web_link: {webComment} -->\n<!-- link: {linkComment} -->\n<html>", _tools.GetPageByLink(link, inline: true, format: "html"));
+            Assert.StartsWith($"page_id: `{pageId}`", _tools.GetPageByLink(webComment, inline: true, format: "markdown"));
+            Assert.StartsWith($"page_id: `{pageId}`", _tools.GetPageByLink(linkComment, inline: true, format: "markdown"));
         });
 
     [LiveFact]
@@ -680,6 +686,34 @@ public class LiveTests : IClassFixture<LiveNotebook>
     /// <remarks>
     /// - A local folder, since COM can't delete a notebook
     /// </remarks>
+    [LiveFact]
+    public void ReadsALocalPageWithoutAWebLink()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "onenote-mcp-live-" + Guid.NewGuid().ToString("N")[..8]);
+        string? id = null;
+        try
+        {
+            id = JsonDocument.Parse(_tools.CreateNotebook(Path.Combine(folder, "Live local"))).RootElement.GetProperty("notebook_id").GetString()!;
+            var sectionId = JsonDocument.Parse(_tools.CreateSection(id, "Local")).RootElement.GetProperty("section_id").GetString()!;
+            var pageId = JsonDocument.Parse(_tools.CreatePage(sectionId, "# Local page\n\nBody", format: "markdown")).RootElement.GetProperty("page_id").GetString()!;
+
+            // OneNote gives no web link, without an error
+            Assert.Equal("", _client.GetWebHyperlink(pageId));
+            Assert.StartsWith($"page_id: `{pageId}`\nlink: `onenote:///", _tools.GetPage(pageId, inline: true, format: "markdown"));
+            var saved = JsonDocument.Parse(_tools.GetPage(pageId, Path.Combine(folder, "page.md"))).RootElement;
+            Assert.Equal(JsonValueKind.Null, saved.GetProperty("web_link").ValueKind);
+        }
+        finally
+        {
+            if (id is not null)
+            {
+                try { _client.CloseNotebook(id); } catch (McpException) { }
+            }
+
+            try { Directory.Delete(folder, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     [LiveFact]
     public void CreatesAndClosesNotebooks()
     {

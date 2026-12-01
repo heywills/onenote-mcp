@@ -11,7 +11,8 @@ Facts:
 
 - `GetHyperlinkToObject` gives the first link, `GetWebHyperlinkToObject` the second. (test: `OpensPageByLink`)
 - The page XML can't build the web link: its `wdpartid` and `wdsectionfileid` aren't in it. (probe)
-- Unverified: what `GetWebHyperlinkToObject` does for a local notebook.
+- In a local notebook, `GetWebHyperlinkToObject` returns an empty string, without an error. (test: `ReadsALocalPageWithoutAWebLink`)
+- The title in either link can hold `--`. Written as `-%2D`, SharePoint's redirect turns it back into `--`, so the link opens the same URL. (probe) Unverified: OneNote desktop opening an `onenote:` link with `-%2D`.
 
 - The title in the link drops `&` and `#`. A page titled "Q&A #1 50% done" gets `#QA%201 50% done`, and the link still opens it. (test: `FollowsAPageLinkReadFromAPage`)
 - The title after `#` can hold raw spaces. (probe)

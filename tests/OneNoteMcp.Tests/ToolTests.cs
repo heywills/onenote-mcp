@@ -139,6 +139,7 @@ public sealed class ToolTests : IDisposable
     [Fact]
     public void SavesPagesWithImagesItCantRead()
     {
+        _oneNote.NoLinks();
         _oneNote.PageContent = Only("page", FakeOneNote.Page(Image("cb1", "Rental\nOptions") + Image("cb2")));
         _oneNote.Image = ImagesOf("page", id => id == "cb1" ? throw new McpException("OneNote returned no image data.") : Png);
 
@@ -154,6 +155,7 @@ public sealed class ToolTests : IDisposable
     [Fact]
     public void SavesPagesWhenAnImageCantBeWritten()
     {
+        _oneNote.NoLinks();
         _oneNote.PageContent = Only("page", FakeOneNote.Page(Image("cb1", "Q&A")));
         _oneNote.Image = ImagesOf("page", _ => Png);
         // A file where the image folder goes
@@ -251,6 +253,7 @@ public sealed class ToolTests : IDisposable
             looked.Add(id);
             return PageLink(id == "s2-page" ? Target : Other);
         };
+        _oneNote.WebHyperlink = _ => "";
         _oneNote.PageContent = Only("s2-page", FakeOneNote.Page());
 
         Assert.StartsWith("page_id: `s2-page`", _tools.GetPageByLink(Link, inline: true, format: "markdown"));
@@ -303,6 +306,7 @@ public sealed class ToolTests : IDisposable
     [Fact]
     public void ListsImageCallbackIdsInline()
     {
+        _oneNote.NoLinks();
         _oneNote.PageContent = Only("page", FakeOneNote.Page(Image("cb1") + Image("cb2", "a[1] *b*")));
 
         Assert.EndsWith("**Image References:**\n- [Image 1]: callback_id=`cb1`\n- [Image 2]: callback_id=`cb2` text: \"a[1\\] \\*b\\*\"\n",
