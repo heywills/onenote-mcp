@@ -4,7 +4,7 @@ How the tools read and write pages, and what each format keeps.
 
 ## Reading pages
 
-The read tools save to `outputPath`, an absolute file path, and return the path. Images go full size into a folder next to the page: `page.md` gets `page_images`. Pass `inline=true` to get the page in the response instead, with callback IDs for the image tools. Results over 10,000 characters fail: HTML's stylesheet alone is about 4,600.
+The read tools save to `outputPath`, an absolute file path, and return the path. Images go full size into a folder next to the page: `page.md` gets `page_images`. Pass `inline=true` to get the page as Markdown in the response instead, with callback IDs for the image tools. Results over 10,000 characters fail.
 
 Markdown keeps headings, nested lists, tables, code, inline formatting, links, and images. `format=html` also keeps:
 - Colors, highlights, fonts, and sizes
@@ -20,7 +20,7 @@ An image OneNote hasn't downloaded yet shows as `[Image N: reason]`, with any te
 
 The create tool takes the body inline or from `inputPath`, an absolute UTF-8 file path. The title comes from the `title` parameter, the Markdown's leading `# ` heading, or the HTML's `<title>`. With none, the page is untitled, and OneNote lists it by its first line. An untitled page reads back with a bare `#` or an empty `<title>`.
 
-`onenote_get_page`, `onenote_get_page_by_link`, `onenote_create_page`, and `onenote_append_to_page` take `format`: `markdown` or `html`. A path ending in `.md`, `.html`, or `.htm` sets it, and a `format` that disagrees is refused. Inline content, and other paths, need `format`.
+`onenote_get_page`, `onenote_get_page_by_link`, `onenote_create_page`, and `onenote_append_to_page` take `format`: `markdown` or `html`. A path ending in `.md`, `.html`, or `.htm` sets it, and a `format` that disagrees is refused. Inline content, and other paths, need `format`. Inline reads are Markdown only.
 
 Local PNG, JPEG, GIF, BMP, and TIFF images are embedded:
 - From a file: images inside the file's folder, by relative path

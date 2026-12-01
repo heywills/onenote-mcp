@@ -17,14 +17,14 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     private const string OutputPathDescription = "Absolute path of the file to save, such as C:\\work\\page.md. Overwrites it. Required unless inline is true.";
     private const string GetPageDescription = """
         Save a page as Markdown or HTML to outputPath, with its images in a folder next to it, linked from the page: page.md or page.html gets page_images.
-        Or return it with inline=true, where images carry callback IDs for onenote_get_image: listed as [Image N] in Markdown, data-callback-id in HTML.
+        Or return Markdown with inline=true, where images are listed as [Image N] with callback IDs for onenote_get_image.
         Pass format, unless outputPath ends in .md, .html, or .htm.
         """ + PageLinksDescription;
 
     private const string PageLinksDescription = """
 
         The result has the page ID and the "Copy link to page" pair: web_link, for OneNote for the web, and link, the onenote: link. Give the user web_link first. A link OneNote can't give is null, or left out inline.
-        Inline, these head the text as lines in Markdown, comments in HTML: remove them before reusing the text, such as in onenote_create_page.
+        Inline, these head the text as lines: remove them before reusing the text, such as in onenote_create_page.
         """;
 
     private const string ImagesDescription = """
@@ -34,7 +34,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         """;
 
     private const string FormatDescription = """
-        markdown or html. Required unless outputPath ends in .md, .html, or .htm, and must match it. HTML keeps what Markdown drops: colors, highlights, fonts, sizes, alignment, indents, cell shading, image sizes.
+        markdown or html. Required unless inline is true or outputPath ends in .md, .html, or .htm, and must match it. HTML keeps what Markdown drops: colors, highlights, fonts, sizes, alignment, indents, cell shading, image sizes.
         onenote_create_page reads it back, with the title from <title>.
         """;
 
@@ -54,10 +54,21 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     private const string SectionNameDescription = """The name. Can't contain control characters or \ / : * ? " < > | #, or end with a period.""";
 
     /// <summary>Most characters an inline result can hold, about 2,500 tokens.</summary>
-    /// <remarks>Longer results go past the client's output limit and fill the agent's context. <see cref="InlineDescription"/> states it.</remarks>
-    private const int MaxInlineChars = 10_000;
+    /// <remarks>Keeps a long page out of the agent's context: the agent can Grep or Read a saved file instead.</remarks>
+    internal const int MaxInlineChars = 10_000;
 
-    private const string InlineDescription = "Return the content in the response instead of saving a file, only for short pages: results over 10,000 characters fail. Don't pass outputPath with it.";
+    /// <summary><see cref="MaxInlineChars"/> as the descriptions show it. A test keeps them matching.</summary>
+    internal const string MaxInlineText = "10,000";
+
+    private const string InlineDescription = "Return Markdown in the response instead of saving a file, only for short pages: results over " + MaxInlineText + " characters fail. Don't pass outputPath with it.";
+
+    /// <summary>The MCP server instructions.</summary>
+    internal const string ServerInstructions =
+        "Access OneNote desktop notebooks through COM. Read, search, create, edit, append to, move, and delete pages, create and delete sections and section groups, and see embedded images. " +
+        "onenote_get_page and onenote_get_page_by_link save to a file you name unless you pass inline=true, which returns Markdown for short pages: results over " + MaxInlineText + " characters fail. " +
+        "onenote_get_page_raw saves to a file only. " +
+        "onenote_create_page and onenote_append_to_page read the body from inputPath, an absolute file path, or inline. Pass format=markdown or format=html, unless the path ends in .md, .html, or .htm. " +
+        "onenote_edit_page applies changes to a file onenote_get_page saved with edit=true.";
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -116,14 +127,13 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description(FormatDescription)] string format = "",
         [Description("Mark each outline so onenote_edit_page can apply your changes to the file. Needs outputPath.")] bool edit = false)
     {
-        CheckPageOutput(outputPath, inline);
         if (edit && inline)
         {
             throw new McpException("edit=true saves a file for onenote_edit_page: pass outputPath, not inline=true");
         }
 
-        var html = IsHtml(format, outputPath, nameof(outputPath));
-        return inline ? Inline(InlinePage(pageId, html)) : SavePage(pageId, outputPath, html, edit);
+        var html = PageFormat(outputPath, inline, format);
+        return inline ? InlinePage(pageId) : SavePage(pageId, outputPath, html, edit);
     }
 
     /// <summary>Saves the page as Markdown or HTML, with its images in a folder next to it: <c>page.md</c> gets <c>page_images</c>.</summary>
@@ -216,13 +226,8 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         return fromPath is null || fromPath == html ? html : throw new McpException($"format={format} doesn't match {pathName}'s {extension} extension");
     }
 
-    private string PageText(string pageId, bool html)
+    private string PageText(string pageId)
     {
-        if (html)
-        {
-            return PageHtml.Convert(oneNote.GetPageContent(pageId)).Html;
-        }
-
         var (markdown, images) = PageMarkdown.Convert(oneNote.GetPageContent(pageId));
         if (images.Count == 0)
         {
@@ -242,7 +247,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     [Description("""
         Get a page as Markdown or HTML from its OneNote "Copy link to page" link.
         Accepts the onenote: link, the https://.../_layouts/Doc.aspx web link, or both pasted together.
-        The notebook must be open in OneNote desktop. Saves to outputPath with its images, like onenote_get_page, or returns it with inline=true.
+        The notebook must be open in OneNote desktop. Saves to outputPath with its images, like onenote_get_page, or returns Markdown with inline=true.
         Pass format, unless outputPath ends in .md, .html, or .htm.
         """ + PageLinksDescription)]
     public string GetPageByLink(
@@ -251,35 +256,42 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description(InlineDescription)] bool inline = false,
         [Description(FormatDescription)] string format = "")
     {
-        CheckPageOutput(outputPath, inline);
-        var html = IsHtml(format, outputPath, nameof(outputPath));
+        var html = PageFormat(outputPath, inline, format);
         var pageId = FindPageByLink(link);
-        return inline ? Inline(InlinePage(pageId, html)) : SavePage(pageId, outputPath, html);
+        return inline ? InlinePage(pageId) : SavePage(pageId, outputPath, html);
     }
 
-    /// <summary>The page's text, headed by its ID and links.</summary>
-    private string InlinePage(string pageId, bool html)
+    /// <summary>Checks a page read's output options, and returns whether it saves HTML. Checked before any OneNote call.</summary>
+    /// <remarks>Inline is Markdown only: HTML's stylesheet alone takes about half of <see cref="MaxInlineChars"/>.</remarks>
+    private static bool PageFormat(string outputPath, bool inline, string format)
     {
-        var text = PageText(pageId, html);
-        var (webLink, link) = PageLinks(pageId);
-        (string Name, string? Value)[] fields = [("page_id", pageId), ("web_link", webLink), ("link", link)];
-        var present = fields.Where(f => f.Value is not null).ToList();
-        if (!html)
+        CheckPageOutput(outputPath, inline);
+        if (!inline)
         {
-            return string.Concat(present.Select(f => $"{f.Name}: {PageMarkdown.CodeSpan(f.Value!)}\n")) + $"\n{text}";
+            return IsHtml(format, outputPath, nameof(outputPath));
         }
 
-        // Comments after the doctype, so the page stays valid HTML. A comment can't hold "--".
-        var comments = string.Concat(present.Select(f => $"<!-- {f.Name}: {f.Value!.Replace("--", "-%2D", StringComparison.Ordinal)} -->\n"));
-        return text.Insert(text.IndexOf('\n') + 1, comments);
+        if (!string.IsNullOrWhiteSpace(format) && IsHtml(format, outputPath, nameof(outputPath)))
+        {
+            throw new McpException("inline=true returns Markdown only. Pass outputPath for HTML.");
+        }
+
+        return false;
     }
 
-    /// <summary>The content, if it fits in <see cref="MaxInlineChars"/>.</summary>
-    private static string Inline(string content) =>
-        content.Length <= MaxInlineChars
-            ? content
+    /// <summary>The page's Markdown, headed by its ID and links.</summary>
+    /// <exception cref="McpException">The result is over <see cref="MaxInlineChars"/></exception>
+    private string InlinePage(string pageId)
+    {
+        var text = PageText(pageId);
+        var (webLink, link) = PageLinks(pageId);
+        (string Name, string? Value)[] fields = [("page_id", pageId), ("web_link", webLink), ("link", link)];
+        var result = string.Concat(fields.Where(f => f.Value is not null).Select(f => $"{f.Name}: {PageMarkdown.CodeSpan(f.Value!)}\n")) + $"\n{text}";
+        return result.Length <= MaxInlineChars
+            ? result
             : throw new McpException(string.Create(CultureInfo.InvariantCulture,
-                $"The result is {content.Length:N0} characters, over the {MaxInlineChars:N0} inline limit. Pass outputPath, then Grep or Read the file."));
+                $"The result is {result.Length:N0} characters, over the {MaxInlineText} inline limit. Pass outputPath, then Grep or Read the file."));
+    }
 
     /// <summary>The page's "Copy link to page" pair. Each is null when OneNote can't give it, so a missing link doesn't fail a read.</summary>
     private (string? WebLink, string? Link) PageLinks(string pageId) =>
@@ -329,14 +341,18 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     }
 
     [McpServerTool(Name = "onenote_get_page_raw", ReadOnly = false, Destructive = true)]
-    [Description("Save a page's raw OneNote XML to outputPath, or return it with inline=true. For debugging.")]
+    [Description("Save a page's raw OneNote XML to outputPath. For debugging.")]
     public string GetPageRaw(
         [Description("The page ID")] string pageId,
-        [Description(OutputPathDescription)] string outputPath = "",
-        [Description(InlineDescription)] bool inline = false)
+        [Description("Absolute path of the file to save, such as C:\\work\\page.xml. Overwrites it.")] string outputPath)
     {
-        CheckOutput(outputPath, inline);
-        return Output(oneNote.GetPageContent(pageId), outputPath, inline, pageId);
+        if (string.IsNullOrWhiteSpace(outputPath))
+        {
+            throw new McpException("Pass outputPath, an absolute file path such as C:\\work\\page.xml");
+        }
+
+        PageFiles.Check(outputPath, nameof(outputPath));
+        return ToJson(new { Status = "saved", Path = PageFiles.Write(outputPath, oneNote.GetPageContent(pageId)), PageId = pageId });
     }
 
     [McpServerTool(Name = "onenote_get_page_images", ReadOnly = true)]
@@ -655,9 +671,6 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         PageFiles.Check(inputPath, nameof(inputPath));
         return PageFiles.Read(inputPath);
     }
-
-    private static string Output(string content, string outputPath, bool inline, string pageId) =>
-        inline ? Inline(content) : ToJson(new { Status = "saved", Path = PageFiles.Write(outputPath, content), PageId = pageId });
 
     /// <summary>The folder relative image paths resolve against: the input file's, or null for inline content.</summary>
     private static string? ImageFolder(string inputPath) =>

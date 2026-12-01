@@ -21,7 +21,7 @@ public class OutputTests
 
     [Theory]
     [MemberData(nameof(Tools))]
-    public void NeedsAPathOrInline(string tool) =>
+    public void NeedsAPath(string tool) =>
         Assert.Contains("Pass outputPath", Assert.Throws<McpException>(() => Calls[tool](_tools, "")).Message);
 
     [Theory]
@@ -377,10 +377,6 @@ public class OutputTests
         Assert.Equal(error, Assert.Throws<McpException>(() => _tools.GetPage("{page}", path, format: format)).Message);
         Assert.Equal(error, Assert.Throws<McpException>(() => _tools.GetPageByLink("onenote:https://x.test/S.one#P&section-id={A}&page-id={B}&end", path, format: format)).Message);
     }
-
-    [Fact]
-    public void NeedsAFormatForInlineContent() =>
-        Assert.Equal("Pass format: markdown or html", Assert.Throws<McpException>(() => _tools.GetPage("{page}", inline: true, format: null!)).Message);
 
     [Fact]
     public void RejectsPathAndInlineTogether() =>
