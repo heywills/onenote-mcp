@@ -126,7 +126,7 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
                 // RPC errors mean OneNote closed or restarted: reconnect on the next call.
                 if ((uint)e.HResult is 0x800706BA or 0x800706BE or 0x80010108)
                 {
-                    Release();
+                    Release($"after RPC error 0x{e.HResult:X8}");
                 }
 
                 throw new McpException(OneNoteErrors.Describe(e.HResult), e);
@@ -146,7 +146,7 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
         {
             _disposed = true;
             _releaseTimer.Dispose();
-            Release();
+            Release("on shutdown");
         }
     }
 
@@ -167,15 +167,15 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
                 return;
             }
 
-            Release();
+            Release("after idle");
         }
     }
 
     /// <summary>Lets OneNote exit: one that COM started exits right away. Call inside the lock.</summary>
     /// <remarks>
-    /// - Doesn't throw: an exception on the timer's thread would end the server.
+    /// - Catches the exceptions <see cref="Marshal.FinalReleaseComObject"/> documents: one on the timer's thread would end the server.
     /// </remarks>
-    private void Release()
+    private void Release(string reason)
     {
         if (_app is null)
         {
@@ -187,11 +187,11 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
         try
         {
             Marshal.FinalReleaseComObject(app);
-            _logger.LogInformation("Released OneNote");
+            _logger.LogInformation("Released OneNote {Reason}", reason);
         }
         catch (Exception e) when (e is COMException or InvalidComObjectException or ArgumentException)
         {
-            _logger.LogWarning(e, "Couldn't release OneNote");
+            _logger.LogWarning(e, "Couldn't release OneNote {Reason}", reason);
         }
     }
 }

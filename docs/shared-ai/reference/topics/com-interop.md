@@ -12,6 +12,8 @@
   - With a running instance that has a window, Start adds a window to it
 - If OneNote isn't running, a COM call starts it as `ONENOTE.EXE -Embedding`, with no window. (probe)
   - It exits 0.3 s after its last reference is released.
+  - A page it created on SharePoint showed on the web after it exited 60 s later. (probe, 1 run)
+  - Its first read comes from the local cache: a web edit was missing right after the start, and there 20 s later. (probe, 1 run)
   - A live `Application2Class` reference keeps any OneNote running, with or without a window: still there after 10 idle minutes.
   - After the client is killed, OneNote exits about 6 minutes later (351 to 361 s), when COM's ping times out.
 - Moving a page crashes an `-Embedding` OneNote, which has no window (`onmain.dll`, `0xc0000005`). The call fails with `0x800706BE`. It works when OneNote has a window. (test: `MovesPagesBetweenSections`, run with OneNote closed)
