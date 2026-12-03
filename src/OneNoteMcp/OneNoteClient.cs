@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
 
@@ -11,11 +13,27 @@ namespace OneNoteMcp;
 /// - Uses <c>Application2Class</c> from Office's interop assembly. Late binding fails in 64-bit .NET because OneNote registers its type library for 32-bit only.
 /// - Calls are serialized: OneNote handles one COM call at a time.
 /// - COM errors become <see cref="McpException"/> with the OneNote error name, so tools report the real cause.
+/// - Releases OneNote after <see cref="IdleRelease"/> without calls, and on dispose.
+///   - A held reference keeps OneNote running after its window closes. Opening OneNote then fails: "OneNote is cleaning up from the last time it was open".
+///   - Releasing after every call crashed OneNote: it started and stopped many times a second.
 /// </remarks>
-internal sealed class OneNoteClient : IOneNoteClient
+internal sealed class OneNoteClient : IOneNoteClient, IDisposable
 {
+    /// <summary>How long a connection stays unused before release. A OneNote that COM started exits then.</summary>
+    internal static readonly TimeSpan IdleRelease = TimeSpan.FromSeconds(60);
+
     private readonly Lock _lock = new();
+    private readonly Timer _releaseTimer;
+    private readonly ILogger _logger;
     private Application2Class? _app;
+    private long _lastCall;
+    private bool _disposed;
+
+    public OneNoteClient(ILogger<OneNoteClient>? logger = null)
+    {
+        _logger = logger ?? NullLogger<OneNoteClient>.Instance;
+        _releaseTimer = new Timer(_ => ReleaseIfIdle());
+    }
 
     /// <inheritdoc/>
     public string GetHierarchy(string startNodeId, HierarchyScope scope) =>
@@ -89,7 +107,12 @@ internal sealed class OneNoteClient : IOneNoteClient
         {
             try
             {
-                _app ??= new Application2Class();
+                if (_app is null)
+                {
+                    _app = new Application2Class();
+                    _logger.LogInformation("Connected to OneNote");
+                }
+
                 return call(_app);
             }
             catch (COMException e)
@@ -102,6 +125,54 @@ internal sealed class OneNoteClient : IOneNoteClient
 
                 throw new McpException(OneNoteErrors.Describe(e.HResult), e);
             }
+            finally
+            {
+                _lastCall = Environment.TickCount64;
+                _releaseTimer.Change(IdleRelease, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            _disposed = true;
+            _releaseTimer.Dispose();
+            Release();
+        }
+    }
+
+    private void ReleaseIfIdle()
+    {
+        lock (_lock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            // A call can end between the timer firing and this lock
+            var idle = TimeSpan.FromMilliseconds(Environment.TickCount64 - _lastCall);
+            if (idle < IdleRelease)
+            {
+                _releaseTimer.Change(IdleRelease - idle, Timeout.InfiniteTimeSpan);
+                return;
+            }
+
+            Release();
+        }
+    }
+
+    /// <summary>Lets OneNote exit: one that COM started exits right away. Call inside the lock.</summary>
+    private void Release()
+    {
+        if (_app is not null)
+        {
+            Marshal.FinalReleaseComObject(_app);
+            _app = null;
+            _logger.LogInformation("Released OneNote");
         }
     }
 }

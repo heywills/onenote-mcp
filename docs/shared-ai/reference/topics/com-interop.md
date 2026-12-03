@@ -7,5 +7,16 @@
   - `0x800706BA`: RPC server unavailable
   - `0x800706BE`: remote procedure call failed
   - `0x80010108`: the object disconnected during the call
+- Opening OneNote while `ONENOTE.EXE` runs with no window starts a second `ONENOTE.EXE`. It shows "OneNote is cleaning up from the last time it was open", then "OneNote is having trouble starting". (probe)
+  - Seen with an `-Embedding` instance, and with a normal instance after its last window closed
+  - With a running instance that has a window, Start adds a window to it
+- If OneNote isn't running, a COM call starts it as `ONENOTE.EXE -Embedding`, with no window. (probe)
+  - It exits 0.3 s after its last reference is released.
+  - A live `Application2Class` reference keeps any OneNote running, with or without a window: still there after 10 idle minutes.
+  - After the client is killed, OneNote exits about 6 minutes later (351 to 361 s), when COM's ping times out.
+- After its last window closes, a normally started OneNote keeps running with no window for about 12 minutes, with no COM client. (probe, 2 runs)
+- `ONENOTE.EXE` ignores a minimized start (`Start-Process -WindowStyle Minimized`): its window shows. (probe)
+- OneNote starts `ONENOTEM.EXE /tsr`, the "New quick note" tray icon. It keeps running after `ONENOTE.EXE` exits. (probe)
+- Connecting to a running OneNote takes about 9 ms, after about 700 ms for a process's first connect. Release takes about 1 ms. (probe)
 - Unverified: after an RPC error during an update, OneNote may have applied it.
 - Read pages with `PageInfo.piBasic` and schema `XMLSchema.xs2013`. `piBasic` returns image callback IDs, not image data. (every live test)

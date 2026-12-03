@@ -12,7 +12,7 @@ Verified facts about the systems this server calls. Details are in each topic.
 
 ## OneNote COM
 
-- [COM interop](topics/com-interop.md): `Application2Class` only, one call at a time, reconnect after RPC errors
+- [COM interop](topics/com-interop.md): `Application2Class` only, one call at a time, reconnect after RPC errors, a live reference keeps OneNote running, the "cleaning up" error on open
 - [Error codes](topics/error-codes.md): what each HRESULT means, which ones change nothing, and sync errors seen in OneNote's window
 - [Page XML](topics/page-xml.md): how OneNote stores and rewrites text, formatting, spacing, lists, tags, and tables; a page with no title, or an empty one, is named after its first line
 - [Updating page content](topics/update-page-content.md): an outline sent by ID replaces all its paragraphs; ID-only stubs wipe text
