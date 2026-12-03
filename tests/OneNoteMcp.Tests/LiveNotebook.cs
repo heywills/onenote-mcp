@@ -12,8 +12,9 @@ namespace OneNoteMcp.Tests;
 /// - Runs reuse the sections: one created and deleted in the same run comes back when OneDrive syncs
 /// - Deletes pages more than an hour old, left by a run that didn't finish
 /// - Deletes Recycle Bin sections last changed more than an hour ago, left by the section tests
+/// - Holds the tests' one <see cref="OneNoteClient"/>, released after the run so OneNote can exit
 /// </remarks>
-public sealed class LiveNotebook
+public sealed class LiveNotebook : IDisposable
 {
     public const string FolderVariable = "ONENOTE_LIVE_FOLDER";
 
@@ -32,7 +33,7 @@ public sealed class LiveNotebook
             throw new InvalidOperationException($"Set {FolderVariable} to a OneDrive or SharePoint folder URL, not \"{folder}\": the link tests need web links");
         }
 
-        var client = new OneNoteClient();
+        var client = Client;
         var notebookId = client.OpenHierarchy($"{folder}/{NotebookName}", "", CreateFileType.cftNotebook);
         var sectionId = client.OpenHierarchy("Live tests.one", notebookId, CreateFileType.cftSection);
         var otherSectionId = client.OpenHierarchy("Live move target.one", notebookId, CreateFileType.cftSection);
@@ -47,6 +48,10 @@ public sealed class LiveNotebook
     public string SectionId { get; } = "";
 
     public string OtherSectionId { get; } = "";
+
+    internal OneNoteClient Client { get; } = new();
+
+    public void Dispose() => Client.Dispose();
 
     /// <summary>Pages created more than an hour ago, so a run in progress keeps its own.</summary>
     private static void DeleteLeftovers(OneNoteClient client, string sectionId)

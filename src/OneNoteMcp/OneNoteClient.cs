@@ -15,7 +15,7 @@ namespace OneNoteMcp;
 /// - COM errors become <see cref="McpException"/> with the OneNote error name, so tools report the real cause.
 /// - Releases OneNote after <see cref="IdleRelease"/> without calls, and on dispose.
 ///   - A held reference keeps OneNote running after its window closes. Opening OneNote then fails: "OneNote is cleaning up from the last time it was open".
-///   - Releasing after every call crashed OneNote: it started and stopped many times a second.
+///   - Waits for an idle period, so a run of calls starts a closed OneNote once.
 /// </remarks>
 internal sealed class OneNoteClient : IOneNoteClient, IDisposable
 {
@@ -105,6 +105,12 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
     {
         lock (_lock)
         {
+            // Shutdown can come while a tool still runs: don't connect again
+            if (_disposed)
+            {
+                throw new McpException("The OneNote server is shutting down");
+            }
+
             try
             {
                 if (_app is null)
@@ -120,7 +126,7 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
                 // RPC errors mean OneNote closed or restarted: reconnect on the next call.
                 if ((uint)e.HResult is 0x800706BA or 0x800706BE or 0x80010108)
                 {
-                    _app = null;
+                    Release();
                 }
 
                 throw new McpException(OneNoteErrors.Describe(e.HResult), e);
@@ -166,13 +172,26 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
     }
 
     /// <summary>Lets OneNote exit: one that COM started exits right away. Call inside the lock.</summary>
+    /// <remarks>
+    /// - Doesn't throw: an exception on the timer's thread would end the server.
+    /// </remarks>
     private void Release()
     {
-        if (_app is not null)
+        if (_app is null)
         {
-            Marshal.FinalReleaseComObject(_app);
-            _app = null;
+            return;
+        }
+
+        var app = _app;
+        _app = null;
+        try
+        {
+            Marshal.FinalReleaseComObject(app);
             _logger.LogInformation("Released OneNote");
+        }
+        catch (Exception e) when (e is COMException or InvalidComObjectException or ArgumentException)
+        {
+            _logger.LogWarning(e, "Couldn't release OneNote");
         }
     }
 }

@@ -14,6 +14,8 @@
   - It exits 0.3 s after its last reference is released.
   - A live `Application2Class` reference keeps any OneNote running, with or without a window: still there after 10 idle minutes.
   - After the client is killed, OneNote exits about 6 minutes later (351 to 361 s), when COM's ping times out.
+- Moving a page crashes an `-Embedding` OneNote, which has no window (`onmain.dll`, `0xc0000005`). The call fails with `0x800706BE`. It works when OneNote has a window. (test: `MovesPagesBetweenSections`, run with OneNote closed)
+  - After a crash, the next start shows "We couldn't start OneNote the last time we tried". COM starts fail with `0x80080005` until someone chooses "Start Normally".
 - After its last window closes, a normally started OneNote keeps running with no window for about 12 minutes, with no COM client. (probe, 2 runs)
 - `ONENOTE.EXE` ignores a minimized start (`Start-Process -WindowStyle Minimized`): its window shows. (probe)
 - OneNote starts `ONENOTEM.EXE /tsr`, the "New quick note" tray icon. It keeps running after `ONENOTE.EXE` exits. (probe)

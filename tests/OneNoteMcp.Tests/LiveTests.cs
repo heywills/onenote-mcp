@@ -34,10 +34,10 @@ public class LiveTests : IClassFixture<LiveNotebook>
     private const string OnePixelPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
     private readonly LiveNotebook _notebook;
-    private readonly OneNoteClient _client = new();
+    private readonly OneNoteClient _client;
     private readonly OneNoteTools _tools;
 
-    public LiveTests(LiveNotebook notebook) => (_notebook, _tools) = (notebook, new OneNoteTools(_client));
+    public LiveTests(LiveNotebook notebook) => (_notebook, _client, _tools) = (notebook, notebook.Client, new OneNoteTools(notebook.Client));
 
     [LiveFact]
     public void RoundTripsMarkdownThroughOneNote()
