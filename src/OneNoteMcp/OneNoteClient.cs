@@ -55,7 +55,8 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
             Call(app => { app.SyncHierarchy(objectId); return 0; });
             return true;
         }
-        catch (McpException e)
+        // Any exception: callers sync in finally blocks, where a throw would hide the real error
+        catch (Exception e)
         {
             // The message only: a failed sync before a read repeats with each read
             _logger.LogWarning("Couldn't sync {ObjectId}: {Error}", objectId, e.Message);
@@ -64,11 +65,8 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
     }
 
     /// <inheritdoc/>
-    public string GetPageContent(string pageId)
-    {
-        SyncHierarchy(pageId);
-        return Call(app => { app.GetPageContent(pageId, out string xml, PageInfo.piBasic, XMLSchema.xs2013); return xml; });
-    }
+    public string GetPageContent(string pageId) =>
+        Call(app => { app.GetPageContent(pageId, out string xml, PageInfo.piBasic, XMLSchema.xs2013); return xml; });
 
     /// <inheritdoc/>
     public byte[] GetBinaryPageContent(string pageId, string callbackId)

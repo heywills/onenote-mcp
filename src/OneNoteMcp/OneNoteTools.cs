@@ -146,7 +146,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     /// <param name="edit">Mark each outline for onenote_edit_page</param>
     private string SavePage(string pageId, string outputPath, bool html, bool edit = false)
     {
-        var xml = oneNote.GetPageContent(pageId);
+        var xml = ReadSyncedPage(pageId);
         (string Content, IReadOnlyList<ImageRef> Images) Render(Func<ImageRef, string>? markup, Func<string, bool>? missing = null) =>
             edit ? PageEditFile.Write(xml, html, markup, missing) : html ? PageHtml.Convert(xml, markup) : PageMarkdown.Convert(xml, markup);
 
@@ -230,7 +230,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
 
     private string PageText(string pageId)
     {
-        var (markdown, images) = PageMarkdown.Convert(oneNote.GetPageContent(pageId));
+        var (markdown, images) = PageMarkdown.Convert(ReadSyncedPage(pageId));
         if (images.Count == 0)
         {
             return markdown;
@@ -354,7 +354,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         }
 
         PageFiles.Check(outputPath, nameof(outputPath));
-        return ToJson(new { Status = "saved", Path = PageFiles.Write(outputPath, oneNote.GetPageContent(pageId)), PageId = pageId });
+        return ToJson(new { Status = "saved", Path = PageFiles.Write(outputPath, ReadSyncedPage(pageId)), PageId = pageId });
     }
 
     [McpServerTool(Name = "onenote_get_page_images", ReadOnly = true)]
@@ -364,7 +364,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description("Maximum number of images")] int maxImages = 10,
         [Description("Maximum size per image in KB. Larger images are shrunk.")] int maxSizeKb = DefaultMaxImageKb)
     {
-        var (_, images) = PageMarkdown.Convert(oneNote.GetPageContent(pageId));
+        var (_, images) = PageMarkdown.Convert(ReadSyncedPage(pageId));
         if (images.Count == 0)
         {
             yield return Text("No images found on this page.");
@@ -629,6 +629,16 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         string.IsNullOrWhiteSpace(value) ? throw new McpException($"{name} is empty") : value.Trim();
 
     // Helpers
+
+    /// <summary>A page's XML for the agent, after starting a sync so it's fresher.</summary>
+    /// <remarks>
+    /// - Only reads that return a page sync: one inside an edit could make the edit's next write stale.
+    /// </remarks>
+    private string ReadSyncedPage(string pageId)
+    {
+        oneNote.SyncHierarchy(pageId);
+        return oneNote.GetPageContent(pageId);
+    }
 
     /// <summary>Checks the output options before any OneNote call.</summary>
     private static void CheckOutput(string outputPath, bool inline)

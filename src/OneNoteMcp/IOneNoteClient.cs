@@ -7,7 +7,7 @@ namespace OneNoteMcp;
 /// </summary>
 /// <remarks>
 /// - OneNote failures are <see cref="ModelContextProtocol.McpException"/>.
-/// - Syncs a page before reading it. Callers sync what they change, once at the end.
+/// - Never syncs on its own: callers sync a page before returning it, and what they change once at the end.
 /// </remarks>
 internal interface IOneNoteClient
 {

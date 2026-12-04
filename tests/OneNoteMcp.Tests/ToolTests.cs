@@ -352,6 +352,7 @@ public sealed class ToolTests : IDisposable
 
         Assert.EndsWith("**Image References:**\n- [Image 1]: callback_id=`cb1`\n- [Image 2]: callback_id=`cb2` text: \"a[1\\] \\*b\\*\"\n",
             _tools.GetPage("page", inline: true, format: "markdown"));
+        Assert.Equal(["page"], _oneNote.Synced);
     }
 
     [Fact]
