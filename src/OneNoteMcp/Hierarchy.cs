@@ -112,6 +112,13 @@ internal static partial class Hierarchy
     [GeneratedRegex(@"^[A-Za-z][A-Za-z.]*:\S")]
     private static partial Regex PropertyFilter();
 
+    /// <summary>The section ID a page ID starts with: <c>{section}{1}{E…}</c> is in <c>{section}{1}{B0}</c>. Null for other IDs.</summary>
+    public static string? PageSectionId(string pageId) =>
+        PageSectionPrefix().Match(pageId) is { Success: true } m ? $"{m.Groups[1].Value}{{1}}{{B0}}" : null;
+
+    [GeneratedRegex(@"^(\{[^}]+\})\{1\}\{E", RegexOptions.IgnoreCase)]
+    private static partial Regex PageSectionPrefix();
+
     /// <summary>Whether a section is Deleted Pages or sits in the recycle bin.</summary>
     public static bool IsDeleted(XElement section) =>
         IsTrue(section, "isInRecycleBin") || IsTrue(section, "isDeletedPages")

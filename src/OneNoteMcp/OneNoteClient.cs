@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Xml;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Office.Interop.OneNote;
@@ -40,8 +41,34 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
         Call(app => { app.GetHierarchy(startNodeId, scope, out string xml, XMLSchema.xs2013); return xml; });
 
     /// <inheritdoc/>
-    public string GetPageContent(string pageId) =>
-        Call(app => { app.GetPageContent(pageId, out string xml, PageInfo.piBasic, XMLSchema.xs2013); return xml; });
+    /// <remarks>
+    /// - OneNote syncs on its own schedule: a OneNote that COM started missed a web edit for more than 96 s, and had it 5 s after this call.
+    /// </remarks>
+    public bool SyncHierarchy(string objectId)
+    {
+        if (string.IsNullOrEmpty(objectId))
+        {
+            return false;
+        }
+
+        try
+        {
+            Call(app => { app.SyncHierarchy(objectId); return 0; });
+            return true;
+        }
+        catch (McpException e)
+        {
+            _logger.LogWarning(e, "Couldn't sync {ObjectId}", objectId);
+            return false;
+        }
+    }
+
+    /// <inheritdoc/>
+    public string GetPageContent(string pageId)
+    {
+        SyncHierarchy(pageId);
+        return Call(app => { app.GetPageContent(pageId, out string xml, PageInfo.piBasic, XMLSchema.xs2013); return xml; });
+    }
 
     /// <inheritdoc/>
     public byte[] GetBinaryPageContent(string pageId, string callbackId)
@@ -78,12 +105,18 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
         Call(app => { app.CreateNewPage(sectionId, out string pageId, NewPageStyle.npsBlankPageWithTitle); return pageId; });
 
     /// <inheritdoc/>
-    public void UpdatePageContent(string xml, DateTime expectedLastModified = default) =>
+    public void UpdatePageContent(string xml, DateTime expectedLastModified = default)
+    {
         Call(app => { app.UpdatePageContent(xml, expectedLastModified, XMLSchema.xs2013, false); return 0; });
+        SyncHierarchy(PageId(xml));
+    }
 
     /// <inheritdoc/>
-    public void DeletePageContent(string pageId, string objectId, DateTime expectedLastModified = default) =>
+    public void DeletePageContent(string pageId, string objectId, DateTime expectedLastModified = default)
+    {
         Call(app => { app.DeletePageContent(pageId, objectId, expectedLastModified, false); return 0; });
+        SyncHierarchy(pageId);
+    }
 
     /// <inheritdoc/>
     public void UpdateHierarchy(string xml) =>
@@ -169,6 +202,14 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
 
             Release("after idle");
         }
+    }
+
+    /// <summary>The page XML's <c>ID</c>, read without parsing the whole page.</summary>
+    private static string PageId(string xml)
+    {
+        using var reader = XmlReader.Create(new StringReader(xml));
+        reader.MoveToContent();
+        return reader.GetAttribute("ID") ?? "";
     }
 
     /// <summary>Lets OneNote exit: one that COM started exits right away. Call inside the lock.</summary>

@@ -45,6 +45,15 @@ internal sealed class FakeOneNote : IOneNoteClient
     /// <summary>Every DeleteHierarchy call, in order</summary>
     public List<(string Id, bool Permanently)> Deleted { get; } = [];
 
+    /// <summary>Every SyncHierarchy call's ID, in order</summary>
+    public List<string> Synced { get; } = [];
+
+    public bool SyncHierarchy(string objectId)
+    {
+        Synced.Add(objectId);
+        return true;
+    }
+
     public string GetHierarchy(string startNodeId, HierarchyScope scope) => Hierarchy(startNodeId, scope);
 
     public string GetPageContent(string pageId) => PageContent(pageId);

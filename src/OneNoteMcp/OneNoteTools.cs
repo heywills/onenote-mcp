@@ -19,7 +19,9 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Save a page as Markdown or HTML to outputPath, with its images in a folder next to it, linked from the page: page.md or page.html gets page_images.
         Or return Markdown with inline=true, where images are listed as [Image N] with callback IDs for onenote_get_image.
         Pass format, unless outputPath ends in .md, .html, or .htm.
-        """ + PageLinksDescription;
+        """ + SyncDescription + PageLinksDescription;
+
+    private const string SyncDescription = "\nRight after OneNote starts, a read can miss changes from other devices for a few seconds.";
 
     private const string PageLinksDescription = """
 
@@ -249,7 +251,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Accepts the onenote: link, the https://.../_layouts/Doc.aspx web link, or both pasted together.
         The notebook must be open in OneNote desktop. Saves to outputPath with its images, like onenote_get_page, or returns Markdown with inline=true.
         Pass format, unless outputPath ends in .md, .html, or .htm.
-        """ + PageLinksDescription)]
+        """ + SyncDescription + PageLinksDescription)]
     public string GetPageByLink(
         [Description("The link, or both links, from \"Copy link to page\"")] string link,
         [Description(OutputPathDescription)] string outputPath = "",
@@ -538,6 +540,11 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         }
 
         oneNote.DeleteHierarchy(pageId);
+        if (PageSectionId(pageId) is { } sectionId)
+        {
+            oneNote.SyncHierarchy(sectionId);
+        }
+
         // No page ID: the page gets a new one in Deleted Pages
         return ToJson(new { Status = "moved to Deleted Pages", Title = (string?)page.Attribute("name") });
     }
@@ -701,6 +708,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
             throw;
         }
 
+        oneNote.SyncHierarchy(sectionId);
         return ToJson(new { Status = "created", PageId = pageId, Title = title, Images = images.Embedded, LinkedImages = images.Linked });
     }
 

@@ -365,6 +365,19 @@ public class LiveTests : IClassFixture<LiveNotebook>
         });
     }
 
+    /// <summary>OneNote accepts a sync of a page, its section, its section by the ID the page ID starts with, and the notebook.</summary>
+    [LiveFact]
+    public void SyncsPagesSectionsAndNotebooks()
+    {
+        WithCreated(_tools.CreatePage(SectionId(), "Main text", "Live sync test (deleting now)", format: "markdown"), pageId =>
+        {
+            Assert.True(_client.SyncHierarchy(pageId));
+            Assert.True(_client.SyncHierarchy(SectionId()));
+            Assert.True(_client.SyncHierarchy(Hierarchy.PageSectionId(pageId)!));
+            Assert.True(_client.SyncHierarchy(_notebook.NotebookId));
+        });
+    }
+
     /// <summary>OneNote refuses an update whose last-modified time is older than the page's, so the append guard works in this time zone.</summary>
     [LiveFact]
     public void RefusesAnUpdateWithAStaleTime()

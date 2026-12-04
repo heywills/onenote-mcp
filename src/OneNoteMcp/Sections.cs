@@ -56,6 +56,7 @@ internal sealed class Sections(IOneNoteClient oneNote)
             throw new McpException($"{Label(opened.Name == One + "SectionGroup")} \"{Attr(opened, "name")}\" already exists there: {id}");
         }
 
+        oneNote.SyncHierarchy(parentId);
         return new CreatedNode(id, Attr(XElement.Parse(oneNote.GetHierarchy(id, HierarchyScope.hsSelf)), "name"));
     }
 

@@ -61,6 +61,7 @@ public sealed class ToolTests : IDisposable
         var page = System.Xml.Linq.XElement.Parse(Assert.Single(_oneNote.Updated));
         Assert.Equal("Q&amp;A", page.Element(System.Xml.Linq.XName.Get("Title", FakeOneNote.Ns))!.Value);
         Assert.Empty(_oneNote.Deleted);
+        Assert.Equal(["section"], _oneNote.Synced);
     }
 
     [Theory]
@@ -421,6 +422,7 @@ public sealed class ToolTests : IDisposable
             result.GetProperty("moved").EnumerateArray().Select(m => (m.GetProperty("old_id").GetString(), m.GetProperty("new_id").GetString())));
         Assert.Equal([X, A, A1], System.Xml.Linq.XElement.Parse(Assert.Single(_oneNote.HierarchyUpdates))
             .Elements(System.Xml.Linq.XName.Get("Page", FakeOneNote.Ns)).Select(p => p.Attribute("ID")!.Value));
+        Assert.Equal([To, From], _oneNote.Synced);
     }
 
     [Theory]
@@ -620,10 +622,12 @@ public sealed class ToolTests : IDisposable
     public void MovesPagesToDeletedPages()
     {
         _oneNote.Hierarchy = (_, scope) => scope == HierarchyScope.hsSelf
-            ? $"""<one:Page xmlns:one="{FakeOneNote.Ns}" ID="x" name="P"/>""" : throw new McpException("Unexpected scope");
+            ? $"""<one:Page xmlns:one="{FakeOneNote.Ns}" ID="{A}" name="P"/>""" : throw new McpException("Unexpected scope");
 
-        Assert.Contains("moved to Deleted Pages", _tools.DeletePage("x"));
-        Assert.Equal([("x", false)], _oneNote.Deleted);
+        Assert.Contains("moved to Deleted Pages", _tools.DeletePage(A));
+        Assert.Equal([(A, false)], _oneNote.Deleted);
+        // The section the page ID names
+        Assert.Equal([From], _oneNote.Synced);
     }
 
     private const string SectionPath = "https://x.test/Notes/S.one";

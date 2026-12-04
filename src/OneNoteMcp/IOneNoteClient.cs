@@ -7,9 +7,13 @@ namespace OneNoteMcp;
 /// </summary>
 /// <remarks>
 /// - OneNote failures are <see cref="ModelContextProtocol.McpException"/>.
+/// - Syncs a page before reading it and after changing it. Callers sync the sections a hierarchy change touches.
 /// </remarks>
 internal interface IOneNoteClient
 {
+    /// <summary>Starts a sync of a page, section, section group, or notebook, and returns before it ends. False when OneNote refused: never throws.</summary>
+    bool SyncHierarchy(string objectId);
+
     /// <summary>Hierarchy XML from <paramref name="startNodeId"/> down to <paramref name="scope"/>. Empty for all notebooks.</summary>
     string GetHierarchy(string startNodeId, HierarchyScope scope);
 

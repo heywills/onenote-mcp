@@ -52,6 +52,7 @@ public sealed class SectionTests
         Assert.Equal("new", result.GetProperty("section_id").GetString());
         // The name OneNote gave it
         Assert.Equal("New_", result.GetProperty("name").GetString());
+        Assert.Equal(["nb"], _oneNote.Synced);
     }
 
     [Fact]
