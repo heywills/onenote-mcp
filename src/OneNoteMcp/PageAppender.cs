@@ -28,6 +28,18 @@ internal sealed class PageAppender(IOneNoteClient oneNote)
     /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
     public PageAppend Append(string pageId, string html, bool fromMarkdown, Func<string, long, byte[]?>? loadImage)
     {
+        try
+        {
+            return AppendOnce(pageId, html, fromMarkdown, loadImage);
+        }
+        finally
+        {
+            oneNote.SyncHierarchy(pageId);
+        }
+    }
+
+    private PageAppend AppendOnce(string pageId, string html, bool fromMarkdown, Func<string, long, byte[]?>? loadImage)
+    {
         // Refuses a non-page or a page in Deleted Pages
         ReadPage(oneNote, pageId);
         var page = XElement.Parse(oneNote.GetPageContent(pageId));

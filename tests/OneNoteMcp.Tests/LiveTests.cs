@@ -654,6 +654,8 @@ public class LiveTests : IClassFixture<LiveNotebook>
         try
         {
             Assert.Contains("already exists", Assert.Throws<McpException>(() => _tools.CreateSectionGroup(notebookId, $"LIVE GROUP {token}")).Message);
+            // CreateSection syncs its parent, which can be a group
+            Assert.True(_client.SyncHierarchy(groupId));
             var section = $"Live section {token}";
             var sectionId = JsonDocument.Parse(_tools.CreateSection(groupId, section)).RootElement.GetProperty("section_id").GetString()!;
             Assert.Contains("already exists", Assert.Throws<McpException>(() => _tools.CreateSection(groupId, section.ToUpperInvariant())).Message);

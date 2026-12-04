@@ -707,8 +707,12 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
             try { oneNote.DeleteHierarchy(pageId, permanently: true); } catch (Exception) { }
             throw;
         }
+        finally
+        {
+            oneNote.SyncHierarchy(sectionId);
+        }
 
-        oneNote.SyncHierarchy(sectionId);
+        oneNote.SyncHierarchy(pageId);
         return ToJson(new { Status = "created", PageId = pageId, Title = title, Images = images.Embedded, LinkedImages = images.Linked });
     }
 

@@ -61,7 +61,7 @@ public sealed class ToolTests : IDisposable
         var page = System.Xml.Linq.XElement.Parse(Assert.Single(_oneNote.Updated));
         Assert.Equal("Q&amp;A", page.Element(System.Xml.Linq.XName.Get("Title", FakeOneNote.Ns))!.Value);
         Assert.Empty(_oneNote.Deleted);
-        Assert.Equal(["section"], _oneNote.Synced);
+        Assert.Equal(["section", "new"], _oneNote.Synced);
     }
 
     [Theory]

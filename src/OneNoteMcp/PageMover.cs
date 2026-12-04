@@ -35,15 +35,21 @@ internal sealed partial class PageMover(IOneNoteClient oneNote)
         var before = target.Elements(One + "Page").Select(PageMoves.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         oneNote.UpdateHierarchy(PageMoves.Place(target, moving, afterPageId).ToString(SaveOptions.DisableFormatting));
 
-        var moved = sameSection
-            ? [.. moving.Select(p => new MovedPage(PageMoves.Id(p), PageMoves.Id(p), Name(p)))]
-            : NewIds(sectionId, before, links);
-
-        // After the ID lookup, so pages the sync brings in can't confuse it
-        oneNote.SyncHierarchy(sectionId);
-        if (!sameSection)
+        List<MovedPage> moved;
+        try
         {
-            oneNote.SyncHierarchy(PageMoves.Id(source));
+            moved = sameSection
+                ? [.. moving.Select(p => new MovedPage(PageMoves.Id(p), PageMoves.Id(p), Name(p)))]
+                : NewIds(sectionId, before, links);
+        }
+        finally
+        {
+            // After the ID lookup, so pages the sync brings in can't confuse it. Also when the lookup fails: the pages moved.
+            oneNote.SyncHierarchy(sectionId);
+            if (!sameSection)
+            {
+                oneNote.SyncHierarchy(PageMoves.Id(source));
+            }
         }
 
         return new PageMove("moved", moved[0].NewId, Name(page), Name(target), moved);

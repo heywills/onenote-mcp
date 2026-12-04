@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Xml;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Office.Interop.OneNote;
@@ -58,7 +57,8 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
         }
         catch (McpException e)
         {
-            _logger.LogWarning(e, "Couldn't sync {ObjectId}", objectId);
+            // The message only: a failed sync before a read repeats with each read
+            _logger.LogWarning("Couldn't sync {ObjectId}: {Error}", objectId, e.Message);
             return false;
         }
     }
@@ -105,18 +105,12 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
         Call(app => { app.CreateNewPage(sectionId, out string pageId, NewPageStyle.npsBlankPageWithTitle); return pageId; });
 
     /// <inheritdoc/>
-    public void UpdatePageContent(string xml, DateTime expectedLastModified = default)
-    {
+    public void UpdatePageContent(string xml, DateTime expectedLastModified = default) =>
         Call(app => { app.UpdatePageContent(xml, expectedLastModified, XMLSchema.xs2013, false); return 0; });
-        SyncHierarchy(PageId(xml));
-    }
 
     /// <inheritdoc/>
-    public void DeletePageContent(string pageId, string objectId, DateTime expectedLastModified = default)
-    {
+    public void DeletePageContent(string pageId, string objectId, DateTime expectedLastModified = default) =>
         Call(app => { app.DeletePageContent(pageId, objectId, expectedLastModified, false); return 0; });
-        SyncHierarchy(pageId);
-    }
 
     /// <inheritdoc/>
     public void UpdateHierarchy(string xml) =>
@@ -202,14 +196,6 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
 
             Release("after idle");
         }
-    }
-
-    /// <summary>The page XML's <c>ID</c>, read without parsing the whole page.</summary>
-    private static string PageId(string xml)
-    {
-        using var reader = XmlReader.Create(new StringReader(xml));
-        reader.MoveToContent();
-        return reader.GetAttribute("ID") ?? "";
     }
 
     /// <summary>Lets OneNote exit: one that COM started exits right away. Call inside the lock.</summary>

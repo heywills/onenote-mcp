@@ -23,8 +23,18 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
     private const uint StaleTime = 0x80042010;
 
     /// <param name="loadImage">As for <see cref="HtmlToOneNote.AddToPage"/></param>
-    public PageEdit Edit(string pageId, string text, Func<string, long, byte[]?>? loadImage) =>
-        EditOnce(pageId, text, loadImage, lastTry: false) ?? EditOnce(pageId, text, loadImage, lastTry: true)!;
+    public PageEdit Edit(string pageId, string text, Func<string, long, byte[]?>? loadImage)
+    {
+        try
+        {
+            return EditOnce(pageId, text, loadImage, lastTry: false) ?? EditOnce(pageId, text, loadImage, lastTry: true)!;
+        }
+        finally
+        {
+            // Once at the end: a sync between the update and the deletes could make the deletes stale. Also after a partial edit.
+            oneNote.SyncHierarchy(pageId);
+        }
+    }
 
     /// <returns>Null when the update was refused for a stale time and <paramref name="lastTry"/> is false: nothing changed, so try again</returns>
     private PageEdit? EditOnce(string pageId, string text, Func<string, long, byte[]?>? loadImage, bool lastTry)

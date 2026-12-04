@@ -14,13 +14,13 @@
   - It exits 0.3 s after its last reference is released.
   - A page it created on SharePoint showed on the web after it exited 60 s later. (probe, 1 run)
   - Its reads come from the local cache: a web edit was missing right after the start. It showed 20 s later in one run, and not within 96 s in another. (probe, 2 runs)
-- `SyncHierarchy` starts a sync and returns in 15 to 36 ms, before the sync ends. (probe, 2 runs)
-  - After `SyncHierarchy` on a page, a cold-started OneNote showed a web edit 5.2 s later. (probe, 1 run)
-  - Accepts a page, section, or notebook ID. (test: `SyncsPagesSectionsAndNotebooks`)
-  - No sync dialog showed for a page, section, or notebook sync, with OneNote open. (probe, 1 run)
-- With OneNote open, a page write showed on a phone at its next manual sync, 48 s or less later, without `SyncHierarchy`. (probe, 1 run)
   - A live `Application2Class` reference keeps any OneNote running, with or without a window: still there after 10 idle minutes.
   - After the client is killed, OneNote exits about 6 minutes later (351 to 361 s), when COM's ping times out.
+- `SyncHierarchy` starts a sync and returns in 15 to 36 ms, before the sync ends. (probe, 2 runs)
+  - After `SyncHierarchy` on a page, a cold-started OneNote showed a web edit 5.2 s later. (probe, 1 run)
+  - Accepts a page, section, section group, or notebook ID. (test: `SyncsPagesSectionsAndNotebooks`, `CreatesAndDeletesSections`)
+  - No sync dialog showed for a page, section, or notebook sync, with OneNote open. (probe, 1 run)
+- With OneNote open, a page write showed on a phone at its next manual sync, 48 s or less later, without `SyncHierarchy`. (probe, 1 run)
 - Moving a page crashes an `-Embedding` OneNote, which has no window (`onmain.dll`, `0xc0000005`). The call fails with `0x800706BE`. It works when OneNote has a window. (test: `MovesPagesBetweenSections`, run with OneNote closed)
   - After a crash, the next start shows "We couldn't start OneNote the last time we tried". COM starts fail with `0x80080005` until someone chooses "Start Normally".
 - After its last window closes, a normally started OneNote keeps running with no window for about 12 minutes, with no COM client. (probe, 2 runs)
