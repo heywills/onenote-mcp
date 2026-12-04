@@ -35,9 +35,23 @@ internal sealed partial class PageMover(IOneNoteClient oneNote)
         var before = target.Elements(One + "Page").Select(PageMoves.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         oneNote.UpdateHierarchy(PageMoves.Place(target, moving, afterPageId).ToString(SaveOptions.DisableFormatting));
 
-        var moved = sameSection
-            ? [.. moving.Select(p => new MovedPage(PageMoves.Id(p), PageMoves.Id(p), Name(p)))]
-            : NewIds(sectionId, before, links);
+        List<MovedPage> moved;
+        try
+        {
+            moved = sameSection
+                ? [.. moving.Select(p => new MovedPage(PageMoves.Id(p), PageMoves.Id(p), Name(p)))]
+                : NewIds(sectionId, before, links);
+        }
+        finally
+        {
+            // After the ID lookup, so pages the sync brings in can't confuse it. Also when the lookup fails: the pages moved.
+            oneNote.SyncHierarchy(sectionId);
+            if (!sameSection)
+            {
+                oneNote.SyncHierarchy(PageMoves.Id(source));
+            }
+        }
+
         return new PageMove("moved", moved[0].NewId, Name(page), Name(target), moved);
     }
 
@@ -53,7 +67,7 @@ internal sealed partial class PageMover(IOneNoteClient oneNote)
             throw new McpException($"Not a page: {self.Name.LocalName}");
         }
 
-        var section = SectionId().Match(pageId) is { Success: true } m ? TryPages($"{m.Groups[1].Value}{{1}}{{B0}}") : null;
+        var section = PageSectionId(pageId) is { } sectionId ? TryPages(sectionId) : null;
         section = section is not null && Contains(section, pageId) ? section
             : TryPages("")?.Descendants(One + "Section").FirstOrDefault(s => Contains(s, pageId))
               ?? throw new McpException("The page's section wasn't found. Is its notebook open in OneNote desktop, and its section unlocked?");
@@ -156,9 +170,6 @@ internal sealed partial class PageMover(IOneNoteClient oneNote)
         section.Elements(One + "Page").Any(p => PageMoves.SameId(PageMoves.Id(p), pageId));
 
     private static string Name(XElement e) => (string?)e.Attribute("name") ?? "";
-
-    [GeneratedRegex(@"^(\{[^}]+\})\{1\}\{E", RegexOptions.IgnoreCase)]
-    private static partial Regex SectionId();
 
     /// <summary>The page-id in a link, with plain or URL-encoded braces</summary>
     [GeneratedRegex(@"page-id=(?:\{|%7B)([0-9A-Fa-f-]{36})(?:\}|%7D)", RegexOptions.IgnoreCase)]

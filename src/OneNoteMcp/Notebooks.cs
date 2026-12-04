@@ -39,6 +39,12 @@ internal sealed partial class Notebooks(IOneNoteClient oneNote)
         }
 
         var notebook = XElement.Parse(oneNote.GetHierarchy(id, HierarchyScope.hsSelf));
+        // A notebook OneNote just opened syncs in full anyway
+        if (status != "already open")
+        {
+            oneNote.SyncHierarchy(id);
+        }
+
         return new NotebookResult(id, DisplayName(notebook), Attr(notebook, "name"), Attr(notebook, "path"), status);
     }
 

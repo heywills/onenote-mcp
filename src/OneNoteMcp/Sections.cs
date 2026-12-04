@@ -56,7 +56,15 @@ internal sealed class Sections(IOneNoteClient oneNote)
             throw new McpException($"{Label(opened.Name == One + "SectionGroup")} \"{Attr(opened, "name")}\" already exists there: {id}");
         }
 
-        return new CreatedNode(id, Attr(XElement.Parse(oneNote.GetHierarchy(id, HierarchyScope.hsSelf)), "name"));
+        try
+        {
+            return new CreatedNode(id, Attr(XElement.Parse(oneNote.GetHierarchy(id, HierarchyScope.hsSelf)), "name"));
+        }
+        finally
+        {
+            // After the read, and also when it fails: the section exists
+            oneNote.SyncHierarchy(parentId);
+        }
     }
 
     /// <param name="group">Delete a section group, not a section</param>

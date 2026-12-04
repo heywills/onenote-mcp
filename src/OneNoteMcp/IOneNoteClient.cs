@@ -7,9 +7,14 @@ namespace OneNoteMcp;
 /// </summary>
 /// <remarks>
 /// - OneNote failures are <see cref="ModelContextProtocol.McpException"/>.
+/// - Never syncs on its own: callers sync a page before returning it, and what they changed at the end.
 /// </remarks>
 internal interface IOneNoteClient
 {
+    /// <summary>Starts a sync of a page, section, section group, or notebook, and returns before it ends. False when OneNote refused or it was skipped: never throws.</summary>
+    /// <param name="connect">Start OneNote if there's no connection. Off: skip, as after a write that failed because OneNote closed.</param>
+    bool SyncHierarchy(string objectId, bool connect = false);
+
     /// <summary>Hierarchy XML from <paramref name="startNodeId"/> down to <paramref name="scope"/>. Empty for all notebooks.</summary>
     string GetHierarchy(string startNodeId, HierarchyScope scope);
 

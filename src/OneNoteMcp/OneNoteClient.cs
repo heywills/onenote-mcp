@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Office.Interop.OneNote;
 using ModelContextProtocol;
 
@@ -11,15 +13,55 @@ namespace OneNoteMcp;
 /// - Uses <c>Application2Class</c> from Office's interop assembly. Late binding fails in 64-bit .NET because OneNote registers its type library for 32-bit only.
 /// - Calls are serialized: OneNote handles one COM call at a time.
 /// - COM errors become <see cref="McpException"/> with the OneNote error name, so tools report the real cause.
+/// - Releases OneNote after <see cref="IdleRelease"/> without calls, and on dispose.
+///   - A held reference keeps OneNote running after its window closes. Opening OneNote then fails: "OneNote is cleaning up from the last time it was open".
+///   - Waits for an idle period, so a run of calls starts a closed OneNote once.
 /// </remarks>
-internal sealed class OneNoteClient : IOneNoteClient
+internal sealed class OneNoteClient : IOneNoteClient, IDisposable
 {
+    /// <summary>How long a connection stays unused before release. A OneNote that COM started exits then.</summary>
+    internal static readonly TimeSpan IdleRelease = TimeSpan.FromSeconds(60);
+
     private readonly Lock _lock = new();
+    private readonly Timer _releaseTimer;
+    private readonly ILogger _logger;
     private Application2Class? _app;
+    private long _lastCall;
+    private bool _disposed;
+
+    public OneNoteClient(ILogger<OneNoteClient>? logger = null)
+    {
+        _logger = logger ?? NullLogger<OneNoteClient>.Instance;
+        _releaseTimer = new Timer(_ => ReleaseIfIdle());
+    }
 
     /// <inheritdoc/>
     public string GetHierarchy(string startNodeId, HierarchyScope scope) =>
         Call(app => { app.GetHierarchy(startNodeId, scope, out string xml, XMLSchema.xs2013); return xml; });
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// - OneNote's own sync schedule can leave a page stale for more than 90 s. See <c>docs/shared-ai/reference/topics/com-interop.md</c>.
+    /// </remarks>
+    public bool SyncHierarchy(string objectId, bool connect = false)
+    {
+        if (string.IsNullOrEmpty(objectId))
+        {
+            return false;
+        }
+
+        try
+        {
+            return Call(app => { app.SyncHierarchy(objectId); return true; }, connect);
+        }
+        // Any exception: callers sync in finally blocks, where a throw would hide the real error
+        catch (Exception e)
+        {
+            // The message only: a failed sync before a read repeats with each read
+            _logger.LogWarning("Couldn't sync {ObjectId}: {Error}", objectId, e.Message);
+            return false;
+        }
+    }
 
     /// <inheritdoc/>
     public string GetPageContent(string pageId) =>
@@ -83,13 +125,30 @@ internal sealed class OneNoteClient : IOneNoteClient
     public void DeleteHierarchy(string objectId, bool permanently = false) =>
         Call(app => { app.DeleteHierarchy(objectId, DateTime.MinValue, permanently); return 0; });
 
-    private T Call<T>(Func<Application2Class, T> call)
+    /// <param name="connect">Off: return the default when there's no connection, without starting OneNote</param>
+    private T Call<T>(Func<Application2Class, T> call, bool connect = true)
     {
         lock (_lock)
         {
+            // Shutdown can come while a tool still runs: don't connect again
+            if (_disposed)
+            {
+                throw new McpException("The OneNote server is shutting down");
+            }
+
+            if (_app is null && !connect)
+            {
+                return default!;
+            }
+
             try
             {
-                _app ??= new Application2Class();
+                if (_app is null)
+                {
+                    _app = new Application2Class();
+                    _logger.LogInformation("Connected to OneNote");
+                }
+
                 return call(_app);
             }
             catch (COMException e)
@@ -97,11 +156,72 @@ internal sealed class OneNoteClient : IOneNoteClient
                 // RPC errors mean OneNote closed or restarted: reconnect on the next call.
                 if ((uint)e.HResult is 0x800706BA or 0x800706BE or 0x80010108)
                 {
-                    _app = null;
+                    Release($"after RPC error 0x{e.HResult:X8}");
                 }
 
                 throw new McpException(OneNoteErrors.Describe(e.HResult), e);
             }
+            finally
+            {
+                _lastCall = Environment.TickCount64;
+                _releaseTimer.Change(IdleRelease, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            _disposed = true;
+            _releaseTimer.Dispose();
+            Release("on shutdown");
+        }
+    }
+
+    private void ReleaseIfIdle()
+    {
+        lock (_lock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            // A call can end between the timer firing and this lock
+            var idle = TimeSpan.FromMilliseconds(Environment.TickCount64 - _lastCall);
+            if (idle < IdleRelease)
+            {
+                _releaseTimer.Change(IdleRelease - idle, Timeout.InfiniteTimeSpan);
+                return;
+            }
+
+            Release("after idle");
+        }
+    }
+
+    /// <summary>Lets OneNote exit: one that COM started exits right away. Call inside the lock.</summary>
+    /// <remarks>
+    /// - Catches the exceptions <see cref="Marshal.FinalReleaseComObject"/> documents: one on the timer's thread would end the server.
+    /// </remarks>
+    private void Release(string reason)
+    {
+        if (_app is null)
+        {
+            return;
+        }
+
+        var app = _app;
+        _app = null;
+        try
+        {
+            Marshal.FinalReleaseComObject(app);
+            _logger.LogInformation("Released OneNote {Reason}", reason);
+        }
+        catch (Exception e) when (e is COMException or InvalidComObjectException or ArgumentException)
+        {
+            _logger.LogWarning(e, "Couldn't release OneNote {Reason}", reason);
         }
     }
 }

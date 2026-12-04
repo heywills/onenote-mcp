@@ -34,10 +34,10 @@ public class LiveTests : IClassFixture<LiveNotebook>
     private const string OnePixelPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
     private readonly LiveNotebook _notebook;
-    private readonly OneNoteClient _client = new();
+    private readonly OneNoteClient _client;
     private readonly OneNoteTools _tools;
 
-    public LiveTests(LiveNotebook notebook) => (_notebook, _tools) = (notebook, new OneNoteTools(_client));
+    public LiveTests(LiveNotebook notebook) => (_notebook, _client, _tools) = (notebook, notebook.Client, new OneNoteTools(notebook.Client));
 
     [LiveFact]
     public void RoundTripsMarkdownThroughOneNote()
@@ -365,6 +365,19 @@ public class LiveTests : IClassFixture<LiveNotebook>
         });
     }
 
+    /// <summary>OneNote accepts a sync of a page, its section, its section by the ID the page ID starts with, and the notebook.</summary>
+    [LiveFact]
+    public void SyncsPagesSectionsAndNotebooks()
+    {
+        WithCreated(_tools.CreatePage(SectionId(), "Main text", "Live sync test (deleting now)", format: "markdown"), pageId =>
+        {
+            Assert.True(_client.SyncHierarchy(pageId));
+            Assert.True(_client.SyncHierarchy(SectionId()));
+            Assert.True(_client.SyncHierarchy(Hierarchy.PageSectionId(pageId)!));
+            Assert.True(_client.SyncHierarchy(_notebook.NotebookId));
+        });
+    }
+
     /// <summary>OneNote refuses an update whose last-modified time is older than the page's, so the append guard works in this time zone.</summary>
     [LiveFact]
     public void RefusesAnUpdateWithAStaleTime()
@@ -641,6 +654,8 @@ public class LiveTests : IClassFixture<LiveNotebook>
         try
         {
             Assert.Contains("already exists", Assert.Throws<McpException>(() => _tools.CreateSectionGroup(notebookId, $"LIVE GROUP {token}")).Message);
+            // CreateSection syncs its parent, which can be a group
+            Assert.True(_client.SyncHierarchy(groupId));
             var section = $"Live section {token}";
             var sectionId = JsonDocument.Parse(_tools.CreateSection(groupId, section)).RootElement.GetProperty("section_id").GetString()!;
             Assert.Contains("already exists", Assert.Throws<McpException>(() => _tools.CreateSection(groupId, section.ToUpperInvariant())).Message);

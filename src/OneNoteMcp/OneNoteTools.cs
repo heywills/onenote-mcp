@@ -19,7 +19,9 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Save a page as Markdown or HTML to outputPath, with its images in a folder next to it, linked from the page: page.md or page.html gets page_images.
         Or return Markdown with inline=true, where images are listed as [Image N] with callback IDs for onenote_get_image.
         Pass format, unless outputPath ends in .md, .html, or .htm.
-        """ + PageLinksDescription;
+        """ + SyncDescription + PageLinksDescription;
+
+    private const string SyncDescription = "\nRight after OneNote starts, a read can miss changes from other devices. Read again after a few seconds when that matters.";
 
     private const string PageLinksDescription = """
 
@@ -144,7 +146,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     /// <param name="edit">Mark each outline for onenote_edit_page</param>
     private string SavePage(string pageId, string outputPath, bool html, bool edit = false)
     {
-        var xml = oneNote.GetPageContent(pageId);
+        var xml = ReadSyncedPage(pageId);
         (string Content, IReadOnlyList<ImageRef> Images) Render(Func<ImageRef, string>? markup, Func<string, bool>? missing = null) =>
             edit ? PageEditFile.Write(xml, html, markup, missing) : html ? PageHtml.Convert(xml, markup) : PageMarkdown.Convert(xml, markup);
 
@@ -228,7 +230,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
 
     private string PageText(string pageId)
     {
-        var (markdown, images) = PageMarkdown.Convert(oneNote.GetPageContent(pageId));
+        var (markdown, images) = PageMarkdown.Convert(ReadSyncedPage(pageId));
         if (images.Count == 0)
         {
             return markdown;
@@ -249,7 +251,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Accepts the onenote: link, the https://.../_layouts/Doc.aspx web link, or both pasted together.
         The notebook must be open in OneNote desktop. Saves to outputPath with its images, like onenote_get_page, or returns Markdown with inline=true.
         Pass format, unless outputPath ends in .md, .html, or .htm.
-        """ + PageLinksDescription)]
+        """ + SyncDescription + PageLinksDescription)]
     public string GetPageByLink(
         [Description("The link, or both links, from \"Copy link to page\"")] string link,
         [Description(OutputPathDescription)] string outputPath = "",
@@ -352,7 +354,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         }
 
         PageFiles.Check(outputPath, nameof(outputPath));
-        return ToJson(new { Status = "saved", Path = PageFiles.Write(outputPath, oneNote.GetPageContent(pageId)), PageId = pageId });
+        return ToJson(new { Status = "saved", Path = PageFiles.Write(outputPath, ReadSyncedPage(pageId)), PageId = pageId });
     }
 
     [McpServerTool(Name = "onenote_get_page_images", ReadOnly = true)]
@@ -362,7 +364,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         [Description("Maximum number of images")] int maxImages = 10,
         [Description("Maximum size per image in KB. Larger images are shrunk.")] int maxSizeKb = DefaultMaxImageKb)
     {
-        var (_, images) = PageMarkdown.Convert(oneNote.GetPageContent(pageId));
+        var (_, images) = PageMarkdown.Convert(ReadSyncedPage(pageId));
         if (images.Count == 0)
         {
             yield return Text("No images found on this page.");
@@ -538,6 +540,11 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         }
 
         oneNote.DeleteHierarchy(pageId);
+        if (PageSectionId(pageId) is { } sectionId)
+        {
+            oneNote.SyncHierarchy(sectionId);
+        }
+
         // No page ID: the page gets a new one in Deleted Pages
         return ToJson(new { Status = "moved to Deleted Pages", Title = (string?)page.Attribute("name") });
     }
@@ -623,6 +630,16 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
 
     // Helpers
 
+    /// <summary>A page's XML for the agent, after starting a sync so it's fresher.</summary>
+    /// <remarks>
+    /// - Only reads that return a page sync. A sync can still land during a later edit: the edit's stale-time checks refuse or retry.
+    /// </remarks>
+    private string ReadSyncedPage(string pageId)
+    {
+        oneNote.SyncHierarchy(pageId, connect: true);
+        return oneNote.GetPageContent(pageId);
+    }
+
     /// <summary>Checks the output options before any OneNote call.</summary>
     private static void CheckOutput(string outputPath, bool inline)
     {
@@ -701,6 +718,9 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
             throw;
         }
 
+        // Only on success: a failed cleanup would sync the blank page
+        oneNote.SyncHierarchy(sectionId);
+        oneNote.SyncHierarchy(pageId);
         return ToJson(new { Status = "created", PageId = pageId, Title = title, Images = images.Embedded, LinkedImages = images.Linked });
     }
 
