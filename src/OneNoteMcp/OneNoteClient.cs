@@ -41,7 +41,7 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
 
     /// <inheritdoc/>
     /// <remarks>
-    /// - OneNote syncs on its own schedule: a OneNote that COM started missed a web edit for more than 96 s, and had it 5 s after this call.
+    /// - OneNote's own sync schedule can leave a page stale for more than 90 s. See <c>docs/shared-ai/reference/topics/com-interop.md</c>.
     /// </remarks>
     public bool SyncHierarchy(string objectId, bool connect = false)
     {

@@ -31,7 +31,7 @@ internal sealed partial class PageEditor(IOneNoteClient oneNote)
         }
         finally
         {
-            // Once at the end: a sync between the update and the deletes could make the deletes stale. Also after a partial edit.
+            // At the end, so this edit's own sync can't land between its update and deletes. Also after a partial edit.
             oneNote.SyncHierarchy(pageId);
         }
     }

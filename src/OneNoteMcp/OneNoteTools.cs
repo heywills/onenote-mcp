@@ -632,7 +632,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
 
     /// <summary>A page's XML for the agent, after starting a sync so it's fresher.</summary>
     /// <remarks>
-    /// - Only reads that return a page sync: one inside an edit could make the edit's next write stale.
+    /// - Only reads that return a page sync. A sync can still land during a later edit: the edit's stale-time checks refuse or retry.
     /// </remarks>
     private string ReadSyncedPage(string pageId)
     {
