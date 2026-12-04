@@ -43,7 +43,7 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
     /// <remarks>
     /// - OneNote syncs on its own schedule: a OneNote that COM started missed a web edit for more than 96 s, and had it 5 s after this call.
     /// </remarks>
-    public bool SyncHierarchy(string objectId)
+    public bool SyncHierarchy(string objectId, bool connect = false)
     {
         if (string.IsNullOrEmpty(objectId))
         {
@@ -52,8 +52,7 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
 
         try
         {
-            Call(app => { app.SyncHierarchy(objectId); return 0; });
-            return true;
+            return Call(app => { app.SyncHierarchy(objectId); return true; }, connect);
         }
         // Any exception: callers sync in finally blocks, where a throw would hide the real error
         catch (Exception e)
@@ -126,7 +125,8 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
     public void DeleteHierarchy(string objectId, bool permanently = false) =>
         Call(app => { app.DeleteHierarchy(objectId, DateTime.MinValue, permanently); return 0; });
 
-    private T Call<T>(Func<Application2Class, T> call)
+    /// <param name="connect">Off: return the default when there's no connection, without starting OneNote</param>
+    private T Call<T>(Func<Application2Class, T> call, bool connect = true)
     {
         lock (_lock)
         {
@@ -134,6 +134,11 @@ internal sealed class OneNoteClient : IOneNoteClient, IDisposable
             if (_disposed)
             {
                 throw new McpException("The OneNote server is shutting down");
+            }
+
+            if (_app is null && !connect)
+            {
+                return default!;
             }
 
             try

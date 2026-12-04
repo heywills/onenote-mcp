@@ -21,7 +21,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
         Pass format, unless outputPath ends in .md, .html, or .htm.
         """ + SyncDescription + PageLinksDescription;
 
-    private const string SyncDescription = "\nRight after OneNote starts, a read can miss changes from other devices for a few seconds.";
+    private const string SyncDescription = "\nRight after OneNote starts, a read can miss changes from other devices. Read again after a few seconds when that matters.";
 
     private const string PageLinksDescription = """
 
@@ -636,7 +636,7 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
     /// </remarks>
     private string ReadSyncedPage(string pageId)
     {
-        oneNote.SyncHierarchy(pageId);
+        oneNote.SyncHierarchy(pageId, connect: true);
         return oneNote.GetPageContent(pageId);
     }
 
@@ -717,11 +717,9 @@ internal sealed class OneNoteTools(IOneNoteClient oneNote)
             try { oneNote.DeleteHierarchy(pageId, permanently: true); } catch (Exception) { }
             throw;
         }
-        finally
-        {
-            oneNote.SyncHierarchy(sectionId);
-        }
 
+        // Only on success: a failed cleanup would sync the blank page
+        oneNote.SyncHierarchy(sectionId);
         oneNote.SyncHierarchy(pageId);
         return ToJson(new { Status = "created", PageId = pageId, Title = title, Images = images.Embedded, LinkedImages = images.Linked });
     }

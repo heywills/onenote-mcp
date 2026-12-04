@@ -48,9 +48,17 @@ internal sealed class FakeOneNote : IOneNoteClient
     /// <summary>Every SyncHierarchy call's ID, in order</summary>
     public List<string> Synced { get; } = [];
 
-    public bool SyncHierarchy(string objectId)
+    /// <summary>The SyncHierarchy calls that may start OneNote, in order</summary>
+    public List<string> SyncedWithConnect { get; } = [];
+
+    public bool SyncHierarchy(string objectId, bool connect = false)
     {
         Synced.Add(objectId);
+        if (connect)
+        {
+            SyncedWithConnect.Add(objectId);
+        }
+
         return true;
     }
 
