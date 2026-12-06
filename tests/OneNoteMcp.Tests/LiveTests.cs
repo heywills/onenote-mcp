@@ -186,6 +186,16 @@ public class LiveTests : IClassFixture<LiveNotebook>
         });
 
     [LiveFact]
+    public void KeepsListsUnderTables() =>
+        WithPage("# Live table list test (deleting now)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- a\n- b", pageId =>
+        {
+            var outline = XElement.Parse(_client.GetPageContent(pageId)).Element(Hierarchy.One + "Outline")!;
+            var table = outline.Descendants(Hierarchy.One + "Table").Single().Parent!;
+            Assert.Equal(["a", "b"], table.Element(Hierarchy.One + "OEChildren")!.Elements(Hierarchy.One + "OE").Select(oe => (string?)oe.Element(Hierarchy.One + "T")));
+            Assert.EndsWith("| 1 | 2 |\n\n- a\n- b", PageText(pageId));
+        });
+
+    [LiveFact]
     public void OpensPageByLink() =>
         WithPage("# Live link -- test (deleting now)\n\nBody", pageId =>
         {

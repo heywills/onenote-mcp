@@ -706,8 +706,9 @@ internal static partial class HtmlToOneNote
         /// <summary>Whether a Markdown list right after <paramref name="oe"/> nests under it.</summary>
         /// <remarks>
         /// - Lines the bullets up with the text, as OneNote users indent by hand
+        /// - Under a table too, as under a paragraph
         /// - Not under a list item, task, image, or code line: the list would read as part of it
-        /// - Only when both are quoted, or neither
+        /// - Only when both are quoted, or neither. A table holds no quote style, so a quoted one owns no list.
         /// - After a list or tasks already nested there, it joins them
         /// - A heading inside a quote holds no quote style, so <see cref="_quotedHeadings"/> tracks it
         /// </remarks>
@@ -722,6 +723,11 @@ internal static partial class HtmlToOneNote
             if (IsHeading(oe))
             {
                 return _quotedHeadings.Contains(oe) == _inQuote;
+            }
+
+            if (oe.Element(One + "Table") is not null)
+            {
+                return oe.Elements().All(c => c.Name == One + "Table" || c.Name == One + "OEChildren") && !_inQuote;
             }
 
             return oe.Elements().All(c => c.Name == One + "T" || c.Name == One + "OEChildren") && !IsEmpty(oe) && !HasStyle(oe, "code") && HasStyle(oe, "blockquote") == _inQuote;
