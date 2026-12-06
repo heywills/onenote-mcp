@@ -371,7 +371,11 @@ public class LiveTests : IClassFixture<LiveNotebook>
 
             Assert.Equal("end of the bottom outline", result.GetProperty("placed").GetString());
             Assert.Equal($"{before}\n\n## Added\n\n- [ ] New task", PageText(pageId));
-            Assert.Single(XElement.Parse(_client.GetPageContent(pageId)).Elements(XName.Get("Outline", Hierarchy.One.NamespaceName)));
+            var content = XElement.Parse(_client.GetPageContent(pageId));
+            Assert.Single(content.Elements(XName.Get("Outline", Hierarchy.One.NamespaceName)));
+            // The list nested under the table survives too
+            Assert.Equal("item", (string?)content.Descendants(Hierarchy.One + "Table").Single().Parent!
+                .Element(Hierarchy.One + "OEChildren")!.Element(Hierarchy.One + "OE")!.Element(Hierarchy.One + "T"));
         });
     }
 

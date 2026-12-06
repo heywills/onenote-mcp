@@ -299,8 +299,8 @@ internal static partial class HtmlToOneNote
         /// <summary>OEs that continue onto the next one, with no space between: a paragraph's lines split at hard breaks</summary>
         private readonly HashSet<XElement> _joined = [];
 
-        /// <summary>Headings inside a quote, which hold no quote style of their own</summary>
-        private readonly HashSet<XElement> _quotedHeadings = [];
+        /// <summary>Headings and tables inside a quote, which hold no quote style of their own</summary>
+        private readonly HashSet<XElement> _quotedUnstyled = [];
 
         /// <summary>Per parent OEChildren: whether its next numbered list uses <c>##)</c>.</summary>
         /// <remarks>
@@ -525,7 +525,7 @@ internal static partial class HtmlToOneNote
                     AddTags(heading, headingTags);
                     if (_inQuote)
                     {
-                        _quotedHeadings.Add(heading);
+                        _quotedUnstyled.Add(heading);
                     }
 
                     break;
@@ -540,7 +540,11 @@ internal static partial class HtmlToOneNote
                     var tableInQuote = _inQuote;
                     var outerTable = _inTable;
                     (_inQuote, _inTable) = (false, true);
-                    Table(e, parent);
+                    if (Table(e, parent) is { } table && tableInQuote)
+                    {
+                        _quotedUnstyled.Add(table);
+                    }
+
                     (_inQuote, _inTable) = (tableInQuote, outerTable);
                     break;
                 case "pre":
@@ -708,9 +712,9 @@ internal static partial class HtmlToOneNote
         /// - Lines the bullets up with the text, as OneNote users indent by hand
         /// - Under a table too, as under a paragraph
         /// - Not under a list item, task, image, or code line: the list would read as part of it
-        /// - Only when both are quoted, or neither. A table holds no quote style, so a quoted one owns no list.
+        /// - Only when both are quoted, or neither
         /// - After a list or tasks already nested there, it joins them
-        /// - A heading inside a quote holds no quote style, so <see cref="_quotedHeadings"/> tracks it
+        /// - A heading or table inside a quote holds no quote style, so <see cref="_quotedUnstyled"/> tracks it
         /// </remarks>
         private bool OwnsNextList(XElement oe)
         {
@@ -720,14 +724,9 @@ internal static partial class HtmlToOneNote
                 return false;
             }
 
-            if (IsHeading(oe))
+            if (IsHeading(oe) || oe.Element(One + "Table") is not null)
             {
-                return _quotedHeadings.Contains(oe) == _inQuote;
-            }
-
-            if (oe.Element(One + "Table") is not null)
-            {
-                return oe.Elements().All(c => c.Name == One + "Table" || c.Name == One + "OEChildren") && !_inQuote;
+                return _quotedUnstyled.Contains(oe) == _inQuote;
             }
 
             return oe.Elements().All(c => c.Name == One + "T" || c.Name == One + "OEChildren") && !IsEmpty(oe) && !HasStyle(oe, "code") && HasStyle(oe, "blockquote") == _inQuote;
@@ -854,14 +853,15 @@ internal static partial class HtmlToOneNote
             }
         }
 
-        private void Table(IElement table, XElement parent)
+        /// <summary>Adds the table's OE, or nothing for a table with no rows.</summary>
+        private XElement? Table(IElement table, XElement parent)
         {
             var rows = table.QuerySelectorAll("tr")
                 .Select(r => r.Children.Where(c => c.LocalName is "td" or "th").ToList())
                 .ToList();
             if (rows.Count == 0)
             {
-                return;
+                return null;
             }
 
             var columns = Math.Max(1, rows.Max(r => r.Count));
@@ -914,6 +914,7 @@ internal static partial class HtmlToOneNote
             var oe = new XElement(One + "OE", tbl);
             Spacing(oe, table.GetAttribute("style"));
             parent.Add(oe);
+            return oe;
         }
     }
 
