@@ -713,6 +713,7 @@ internal static partial class HtmlToOneNote
         /// - Under a table too, as under a paragraph
         /// - Not under a list item, task, image, or code line: the list would read as part of it
         /// - Only when both are quoted, or neither
+        /// - Never under a quoted table: Markdown reads the table back unquoted, so an edit would un-nest the list
         /// - After a list or tasks already nested there, it joins them
         /// - A heading or table inside a quote holds no quote style, so <see cref="_quotedUnstyled"/> tracks it
         /// </remarks>
@@ -724,7 +725,12 @@ internal static partial class HtmlToOneNote
                 return false;
             }
 
-            if (IsHeading(oe) || oe.Element(One + "Table") is not null)
+            if (oe.Element(One + "Table") is not null)
+            {
+                return !_quotedUnstyled.Contains(oe) && !_inQuote;
+            }
+
+            if (IsHeading(oe))
             {
                 return _quotedUnstyled.Contains(oe) == _inQuote;
             }

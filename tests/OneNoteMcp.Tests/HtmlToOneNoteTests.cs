@@ -251,10 +251,10 @@ public class HtmlToOneNoteTests
 
     [Theory]
     [InlineData("| A |\n| --- |\n| 1 |\n\n- a", true)]
-    [InlineData("> | A |\n> | --- |\n> | 1 |\n>\n> - a", true)]
+    [InlineData("> | A |\n> | --- |\n> | 1 |\n>\n> - a", false)]
     [InlineData("> | A |\n> | --- |\n> | 1 |\n\n- a", false)]
     [InlineData("| A |\n| --- |\n| 1 |\n\n> - a", false)]
-    public void NestsAListUnderATableOnlyWhenBothAreQuotedOrNeither(string markdown, bool nested) =>
+    public void NestsAListUnderATableOnlyWhenNeitherIsQuoted(string markdown, bool nested) =>
         Assert.Equal(nested, Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true).Descendants(One + "Table").Single()
             .Parent!.Element(One + "OEChildren") is not null);
 
