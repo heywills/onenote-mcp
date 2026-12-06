@@ -249,6 +249,15 @@ public class HtmlToOneNoteTests
         Assert.Equal(["Quoted", "a", "Also quoted"], top);
     }
 
+    [Theory]
+    [InlineData("| A |\n| --- |\n| 1 |\n\n- a", true)]
+    [InlineData("> | A |\n> | --- |\n> | 1 |\n>\n> - a", false)]
+    [InlineData("> | A |\n> | --- |\n> | 1 |\n\n- a", false)]
+    [InlineData("| A |\n| --- |\n| 1 |\n\n> - a", false)]
+    public void NestsAListUnderATableOnlyWhenNeitherIsQuoted(string markdown, bool nested) =>
+        Assert.Equal(nested, Convert(MarkdownToOneNote.ToHtml(markdown), fromMarkdown: true).Descendants(One + "Table").Single()
+            .Parent!.Element(One + "OEChildren") is not null);
+
     [Fact]
     public void ReadsCodeAndTableMarginsAsSpacing()
     {

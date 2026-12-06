@@ -186,6 +186,16 @@ public class LiveTests : IClassFixture<LiveNotebook>
         });
 
     [LiveFact]
+    public void KeepsListsUnderTables() =>
+        WithPage("# Live table list test (deleting now)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- a\n- b", pageId =>
+        {
+            var outline = XElement.Parse(_client.GetPageContent(pageId)).Element(Hierarchy.One + "Outline")!;
+            var table = outline.Descendants(Hierarchy.One + "Table").Single().Parent!;
+            Assert.Equal(["a", "b"], table.Element(Hierarchy.One + "OEChildren")!.Elements(Hierarchy.One + "OE").Select(oe => (string?)oe.Element(Hierarchy.One + "T")));
+            Assert.EndsWith("| 1 | 2 |\n\n- a\n- b", PageText(pageId));
+        });
+
+    [LiveFact]
     public void OpensPageByLink() =>
         WithPage("# Live link -- test (deleting now)\n\nBody", pageId =>
         {
@@ -361,7 +371,11 @@ public class LiveTests : IClassFixture<LiveNotebook>
 
             Assert.Equal("end of the bottom outline", result.GetProperty("placed").GetString());
             Assert.Equal($"{before}\n\n## Added\n\n- [ ] New task", PageText(pageId));
-            Assert.Single(XElement.Parse(_client.GetPageContent(pageId)).Elements(XName.Get("Outline", Hierarchy.One.NamespaceName)));
+            var content = XElement.Parse(_client.GetPageContent(pageId));
+            Assert.Single(content.Elements(XName.Get("Outline", Hierarchy.One.NamespaceName)));
+            // The list nested under the table survives too
+            Assert.Equal("item", (string?)content.Descendants(Hierarchy.One + "Table").Single().Parent!
+                .Element(Hierarchy.One + "OEChildren")!.Element(Hierarchy.One + "OE")!.Element(Hierarchy.One + "T"));
         });
     }
 
